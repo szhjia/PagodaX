@@ -130,6 +130,8 @@ test('推进剂、九机和飞行预测实时联动，可回拨，减少动态�
   await tabs.nth(2).click();
   await expect(page.locator('#engine-state')).toHaveText('SHUTDOWN');
   await page.evaluate(()=>window.__PAGODAX__.seek(48));
+  await expect(page.locator('#engine-state')).toHaveText('COASTING');
+  await page.evaluate(()=>window.__PAGODAX__.seek(72));
   await expect(page.locator('#engine-state')).toHaveText('SEQUENCE COMPLETE');
   await expect(page.locator('#engine-count')).toHaveText('00 / 09');
   await expect(page.locator('#engine-output')).toHaveText('000%');
@@ -150,13 +152,13 @@ test('品牌最后三秒渐显并保留，恢复无句号的小字，移除其�
     await expect(page.locator('body')).not.toContainText('未来，仍有熟悉的轮廓。');
     await expect(page.locator('body')).not.toContainText('千年形态，新的航迹。');
     await expect(page.locator('body')).not.toContainText('从长安，向天空。');
-    await page.evaluate(()=>window.__PAGODAX__.seek(45));
+    await page.evaluate(()=>window.__PAGODAX__.seek(75));
     await expect(page.locator('#end-card')).toHaveCSS('opacity','0');
-    await page.evaluate(()=>window.__PAGODAX__.seek(46.5));
+    await page.evaluate(()=>window.__PAGODAX__.seek(76.5));
     await expect(page.locator('#end-card')).toHaveCSS('opacity','0.5');
-    await page.evaluate(()=>window.__PAGODAX__.seek(48));
+    await page.evaluate(()=>window.__PAGODAX__.seek(78));
     await expect(page.locator('#end-card')).toHaveCSS('opacity','1');
-    await expect(page.locator('.end-tagline')).toHaveText(locale==='en'?'From Chang’an to the sky':'从长安，向天空');
+    await expect(page.locator('.end-tagline')).toHaveText(locale==='en'?'From Chang’an to the Moon':'从长安，到月球');
     const wordmark=await page.locator('.end-wordmark').boundingBox(),tagline=await page.locator('.end-tagline').boundingBox();
     expect(tagline.y).toBeGreaterThan(wordmark.y+wordmark.height);
     expect(Math.abs(tagline.x+tagline.width/2-wordmark.x-wordmark.width/2)).toBeLessThan(1);
@@ -199,12 +201,12 @@ test('仪表恢复66px及手机62px，四个面板内容完整，空间预测与
   await page.evaluate(()=>window.__PAGODAX__.seek(6));
   await expect(page.locator('#insertion-countdown')).toHaveText('09:00');
   const start=await page.locator('#orbit-craft').getAttribute('cx');
-  await page.evaluate(()=>window.__PAGODAX__.seek(48));
-  await expect(page.locator('#insertion-countdown')).toHaveText('08:18');
+  await page.evaluate(()=>window.__PAGODAX__.seek(47.99));
+  await expect(page.locator('#insertion-countdown')).toHaveText('08:19');
   expect(await page.locator('#orbit-craft').getAttribute('cx')).not.toBe(start);
   await expect(page.locator('#orbit-elements')).toHaveText('53° · 91.0 分钟');
   await page.locator('#language').click();
-  await expect(page.locator('#insertion-countdown')).toHaveText('08:18');
+  await expect(page.locator('#insertion-countdown')).toHaveText('08:19');
   await expect(page.locator('#orbit-elements')).toHaveText('53° · 91.0 min');
   await page.screenshot({path:'test-results/forecast-desktop.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});
@@ -234,7 +236,7 @@ test('能见度指示条随天气平滑变色并增长，回拨、语言切换�
   await expect(bar).toHaveCSS('background-color','rgb(255, 126, 0)');
   await page.locator('#language').click();
   await expect(bar).toHaveCSS('background-color','rgb(255, 126, 0)');
-  await page.evaluate(()=>window.__PAGODAX__.seek(48));
+  await page.evaluate(()=>window.__PAGODAX__.seek(78));
   await page.locator('#play').click();
   await expect(bar).toHaveCSS('background-color','rgb(75, 25, 63)');
   await page.evaluate(()=>window.__PAGODAX__.pause());
@@ -242,7 +244,7 @@ test('能见度指示条随天气平滑变色并增长，回拨、语言切换�
 });
 
 
-test('空间图从地面出发动态绘制已飞航迹，显示当前高度，结束停在实际爬升位置',async({page})=>{
+test('空间图从地面出发动态绘制已飞航迹，显示当前高度，进入太空后切换地月航线',async({page})=>{
   await ready(page);
   await page.getByRole('tab').nth(3).click();
   const point=page.locator('#orbit-craft'),path=page.locator('#orbit-flown');
@@ -252,7 +254,7 @@ test('空间图从地面出发动态绘制已飞航迹，显示当前高度，�
     expect(Number(await point.getAttribute('cx'))).toBe(start);
   }
   let previous=start,lastLength=0;
-  for(const time of [18,24,30,42,48]) {
+  for(const time of [18,24,30,42,47.999]) {
     await page.evaluate(t=>window.__PAGODAX__.seek(t),time);
     const x=Number(await point.getAttribute('cx'));
     expect(x).toBeGreaterThan(previous);previous=x;
@@ -270,6 +272,10 @@ test('空间图从地面出发动态绘制已飞航迹，显示当前高度，�
   await expect(page.locator('#orbit-current-height')).toHaveText('↑ 4.29 千米');
   expect(await point.getAttribute('cx')).toBe(end);
   await page.screenshot({path:'test-results/forecast-live-final.png',fullPage:true});
+  await page.evaluate(()=>window.__PAGODAX__.seek(78));
+  await expect(page.locator('#moon-route')).toHaveAttribute('visibility','visible');
+  await expect(point).toHaveAttribute('cx','102');
+  await expect(page.locator('#insertion-countdown')).toHaveText('00:00');
   await page.locator('#play').click();
   expect(Number(await point.getAttribute('cx'))).toBe(start);
   await page.evaluate(()=>window.__PAGODAX__.pause());

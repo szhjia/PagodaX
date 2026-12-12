@@ -1,14 +1,13 @@
 import './style.css';
 import { t, getLocale, setLocale, applyTranslations } from './i18n.js';
-import { DURATION, LIFTOFF_TIME, TRACKING_END, TRACKING_DURATION, PHASES, MissionClock, sampleFlight, formatMissionTime } from './flight.js';
+import { DURATION, LIFTOFF_TIME, TRACKING_END, TRACKING_DURATION, ORBIT_TIME, DESCENT_TIME, PHASES, MissionClock, sampleFlight, formatMissionTime, formatDuration, formatTelemetry } from './flight.js';
 import { createFlightRenderer } from './renderer.js';
+import { LOAD_STEPS } from './assets.js';
 import { FlightAudio } from './audio.js';
 import { CameraControl } from './camera-control.js';
-import { sampleForecast, formatInsertion, orbitPath, orbitPoint, transferPoint, flownTransferPath } from './forecast.js';
+import { cameraDeck } from './camera-deck.js';
+import { sampleForecast, formatInsertion, orbitPath, orbitPoint, transferPoint, flownTransferPath, moonRoute } from './forecast.js';
 import { visibilityColor } from './weather.js';
-import { weatherComparisonTransform } from './weather-alignment.js';
-import { assetUrl } from './asset-url.js';
-
 const $ = (id) => document.getElementById(id);
 const clock = new MissionClock();
 const cameraControl = new CameraControl();
@@ -17,22 +16,27 @@ const stage = $('stage');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const message = $('stage-message');
 const progress = $('progress');
+progress.max=String(DURATION);
+for(const {start,tick} of PHASES) {
+  const button=document.createElement('button');
+  button.dataset.time=start;
+  button.dataset.i18n='tick.'+tick;
+  button.title=formatDuration(start);
+  $('phase-ticks').append(button);
+}
+const deck=cameraDeck($('camera-bank'),cameraControl,redrawCamera);
+const flightControls=[$('play'), $('sound'), $('music'), $('photo'), $('zoom'), $('zoom-auto'), progress,
+  ...document.querySelectorAll('.phase-ticks button,.camera-bank button')];
 const loadingShownAt = new Promise(resolve => requestAnimationFrame(() => resolve(performance.now())));
 const loadingSurfaces = [...document.querySelectorAll('.site-header, main, .bottom-signoff')];
 loadingSurfaces.forEach(element => { element.inert = true; });
-let flight, available = false, raf = 0, previous = 0, wasPlaying = false;
+let flight, available = false, raf = 0, previous = 0;
 let launched = false, launchLatched = false, fallbackReason, soundUnavailable = false, fullscreenUnavailable = false;
 applyTranslations();
-const comparisonTransforms=weatherComparisonTransform();
-$('comparison').style.setProperty('--comparison-color',visibilityColor(1-Number($('compare-range').value)/100));
-for(const [selector,transform] of [['.comparison>img',comparisonTransforms.clear],['.comparison-haze>img',comparisonTransforms.haze]]) {
-  const image=document.querySelector(selector);
-  image.style.transformOrigin='0 0';image.style.transform=transform;
-}
 const beijingTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 const beijingDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
-const maxAltitude=sampleFlight(DURATION).altitude;
 const profileSamples=Array.from({length:DURATION+1},(_,time)=>({time,altitude:sampleFlight(time).altitude}));
+const maxAltitude=Math.max(...profileSamples.map(sample=>sample.altitude));
 let lastProfileTime;
 $('orbit-far').setAttribute('d',orbitPath(false));
 $('orbit-near').setAttribute('d',orbitPath(true));
@@ -87,20 +91,27 @@ function updateCameraControls(pose) {
 }
 
 function update(frame) {
-  const marker = flight?.render(frame);
+  const shot=deck.update(frame);
+  const {feed}=shot;
+  stage.dataset.feed=feed;
+  const marker = flight?.render(frame,shot);
   text('phase-label', launched ? t('phase.' + frame.phase) : t('phase.STANDBY'));
   text('scene-caption', launched ? t('caption.' + frame.phase) : t('scene.standby'));
   updateTime(frame);
   updateInstrumentRotation(frame);
-  updateProfile(frame);
-  text('altitude', Math.round(frame.altitude).toString().padStart(3, '0'));
-  text('velocity', frame.speed.toFixed(1));
-  const elapsed = Math.floor(frame.time);
-  text('elapsed', `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`);
+  const route=frame.space ? moonRoute(frame) : null;
+  updateProfile(frame,route);
+  const telemetry=formatTelemetry(frame);
+  document.querySelector('.telemetry').dataset.longDistance=String(telemetry.distanceUnit==='unit.km');
+  text('altitude-label',t(!frame.space?'telemetry.altitude':frame.moonRelative?'telemetry.moon':'telemetry.earth'));
+  text('altitude',telemetry.altitude);
+  text('altitude-unit',t(telemetry.distanceUnit));
+  text('velocity',telemetry.speed);
+  text('velocity-unit',t(telemetry.speedUnit));
+  text('elapsed',formatDuration(frame.time));
   progress.value = frame.time;
   progress.style.setProperty('--progress', `${frame.time / DURATION * 100}%`);
   progress.setAttribute('aria-valuetext', t('timeline.value', { phase: t('phase.' + frame.phase), time: frame.time.toFixed(1) }));
-  text('camera-mode', t('scene.cameraMode'));
   text('tracking-status', t(frame.time < LIFTOFF_TIME ? 'tracking.pad' : frame.time < TRACKING_END ? 'tracking.ascent' : 'tracking.complete'));
   text('tracking-time', t('tracking.time', {seconds: frame.flightSeconds.toFixed(1).padStart(4, '0')}));
   text('tracking-seconds', frame.flightSeconds.toFixed(1).padStart(4, '0'));
@@ -108,13 +119,16 @@ function update(frame) {
   const trackProgress = frame.flightSeconds / TRACKING_DURATION;
   $('trajectory-dot').setAttribute('cx', String(10 + trackProgress * 75));
   $('trajectory-dot').setAttribute('cy', String(40 - trackProgress ** 2 * 36));
-  text('visibility-label', t(frame.haze > .85 ? 'weather.hazy' : frame.haze > .05 ? 'weather.clearing' : 'weather.clear'));
-  $('visibility-bar').style.width = `${Math.max(5, (1 - frame.haze) * 100)}%`;
-  $('visibility-bar').style.backgroundColor=visibilityColor(frame.haze);
+  const weather=frame.haze > .85 ? 'weather.hazy' : frame.haze > .05 ? 'weather.clearing' : 'weather.clear';
+  text('conditions',t(frame.landed ? 'scene.status' : frame.space ? 'scene.destination' : 'weather.conditions'));
+  text('visibility-label',t(frame.landed ? 'scene.contact' : frame.space ? 'scene.moon' : weather));
+  $('visibility-bar').style.width = `${route ? route.x/102*100 : Math.max(5, (1 - frame.haze) * 100)}%`;
+  $('visibility-bar').style.backgroundColor=frame.space?'var(--accent)':visibilityColor(frame.haze);
   const target = $('target-marker');
   target.style.opacity = launched && frame.time < LIFTOFF_TIME ? .8 : 0;
   placeMarker(marker);
-  $('end-card').style.opacity = frame.ending;
+  $('end-card').style.opacity = feed==='lunar' && marker?.camera.mode==='auto'?frame.ending:0;
+  $('end-card').setAttribute('aria-hidden',String($('end-card').style.opacity==='0'));
   stage.dataset.phase = launched ? frame.phase : 'STANDBY';
   stage.dataset.time = frame.time.toFixed(3);
   const currentStage = launched ? PHASES.findLastIndex((item) => frame.time >= item.start) : -1;
@@ -123,15 +137,30 @@ function update(frame) {
   audio.update(frame, clock.playing);
 }
 
-function updateProfile(frame) {
+function engineState(frame) {
+  if (frame.landed) return 'complete';
+  if (frame.space) {
+    if (frame.flame <= .01) return 'coast';
+    return frame.time >= DESCENT_TIME - 1 ? 'brake' : 'nominal';
+  }
+  if (frame.time > ORBIT_TIME - 5) return 'shutdown';
+  if (frame.flame <= .01) return 'standby';
+  return frame.time < LIFTOFF_TIME ? 'ignition' : 'nominal';
+}
+
+function updateProfile(frame,route) {
   const forecast=sampleForecast(frame.time);
-  text('orbit-elements',t('forecast.elements',{inclination:forecast.inclinationDeg,period:forecast.periodMinutes.toFixed(1)}));
-  text('orbit-current-height','↑ '+t('forecast.height',{altitude:(forecast.altitude/1000).toFixed(2)}));
-  document.querySelector('.orbit-chart').setAttribute('aria-label',t('forecast.current',{altitude:(forecast.altitude/1000).toFixed(2),eta:formatInsertion(forecast.remaining)}));
-  text('engine-state',t(frame.time>=DURATION?'engine.complete':frame.time>DURATION-5?'engine.shutdown':frame.time<LIFTOFF_TIME&&frame.flame>0?'engine.ignition':frame.flame>0?'engine.nominal':'engine.standby'));
+  const altitude=(forecast.altitude/1000).toFixed(frame.altitude>1000000?0:2);
+  text('forecast-eta',t(frame.landed?'forecast.landed':frame.space?'forecast.landing':'forecast.insertion'));
+  text('forecast-target',t(frame.space?'forecast.site':'forecast.target'));
+  text('orbit-altitudes',frame.space?t('forecast.moon'):'320 × 340 '+t('unit.km'));
+  text('orbit-elements',frame.space?t('forecast.sea'):t('forecast.elements',{inclination:forecast.inclinationDeg,period:forecast.periodMinutes.toFixed(1)}));
+  text('orbit-current-height',(frame.space?'':'↑ ')+t('forecast.height',{altitude}));
+  document.querySelector('.orbit-chart').setAttribute('aria-label',t(frame.space?'forecast.route':'forecast.current',{altitude,eta:formatInsertion(forecast.remaining),body:t(frame.moonRelative?'forecast.moon':'forecast.home')}));
+  text('engine-state',t('engine.'+engineState(frame)));
   if (lastProfileTime===frame.time) return;
   lastProfileTime=frame.time;
-  const point=sample=>[(1+sample.time/DURATION*258).toFixed(1),(33-sample.altitude/maxAltitude*29).toFixed(1)];
+  const point=sample=>[(1+sample.time/DURATION*258).toFixed(1),(33-Math.log1p(sample.altitude)/Math.log1p(maxAltitude)*29).toFixed(1)];
   const samples=profileSamples.filter(sample=>sample.time<frame.time);
   const current=point(frame);
   $('profile-line').setAttribute('points',[...samples.map(sample=>point(sample).join(',')),current.join(',')].join(' '));
@@ -145,8 +174,10 @@ function updateProfile(frame) {
   $('engine-array').style.setProperty('--engine-power',frame.flame);
   text('engine-count',(frame.flame>.01?'09':'00')+' / 09');
   text('insertion-countdown',formatInsertion(forecast.remaining));
-  const craft=transferPoint(forecast.ascentProgress);
-  $('orbit-flown').setAttribute('d',flownTransferPath(forecast.ascentProgress));
+  for (const id of ['earth-orbit','orbit-pad']) $(id).setAttribute('visibility',frame.space?'hidden':'visible');
+  $('moon-route').setAttribute('visibility',frame.space?'visible':'hidden');
+  const craft=route??transferPoint(forecast.ascentProgress);
+  $('orbit-flown').setAttribute('d',craft.path??flownTransferPath(forecast.ascentProgress));
   $('orbit-halo').setAttribute('cx',craft.x);$('orbit-halo').setAttribute('cy',craft.y);
   $('orbit-craft').setAttribute('cx',craft.x);
   $('orbit-craft').setAttribute('cy',craft.y);
@@ -177,8 +208,15 @@ instrumentTabs.forEach((tab,index)=>{
 
 function updateTransport(frame) {
   if (frame.complete) launchLatched = false;
-  const controlState = `${clock.playing}-${launchLatched}-${available}`;
+  const started = clock.playing || (frame.time > 0 && !frame.complete);
+  const controlState = [clock.playing,launchLatched,started,available,getLocale()].join('-');
   if (lastPlaying !== controlState) {
+    const hold = $('hold');
+    hold.hidden = !available || !started;
+    hold.title = t(clock.playing ? 'control.pause' : 'control.resume');
+    hold.setAttribute('aria-label',hold.title);
+    hold.querySelector('path').setAttribute('d',clock.playing ? 'M7 4v12M13 4v12' : 'M6 4L16 10L6 16Z');
+    $('play').title = started && !clock.playing ? t('control.resume') : $('play').getAttribute('aria-label');
     $('play').dataset.latched = String(launchLatched);
     $('play').setAttribute('aria-pressed', String(launchLatched));
     $('play').setAttribute('aria-busy', String(clock.playing));
@@ -204,6 +242,7 @@ function wake() { if (available && !raf && !document.hidden) { previous = 0; raf
 function pause() { clock.pause(); cancelAnimationFrame(raf); raf = 0; if (available) update(sampleFlight(clock.time)); }
 function play() {
   if (!available) return;
+  if(clock.time>=DURATION) deck.direct();
   message.hidden = true; launched = true; launchLatched = true; clock.play();
   // Initialize/resume audio inside the launch gesture to respect browser autoplay policy.
   audio.start().then(() => {
@@ -213,11 +252,30 @@ function play() {
   }).catch(() => { soundUnavailable = true; updateUtilityLabels(); });
   update(sampleFlight(clock.time)); wake();
 }
-function seek(time) { if (!available) return; clock.seek(Number(time)); launched = clock.time > 0 || clock.playing; message.hidden = true; update(sampleFlight(clock.time)); if (!clock.playing) { cancelAnimationFrame(raf); raf = 0; } }
+function seek(time) { if (!available) return; previous=0; clock.seek(Number(time)); launched = clock.time > 0 || clock.playing; message.hidden = true; update(sampleFlight(clock.time)); if (!clock.playing) { cancelAnimationFrame(raf); raf = 0; } }
 
 $('play').addEventListener('click', play);
+$('hold').addEventListener('click', () => {
+  if (clock.playing) pause();
+  else play();
+});
+const preview = $('preview-time');
+progress.addEventListener('pointermove', event => {
+  if (!available) return;
+  const rect = progress.getBoundingClientRect();
+  const fraction = Math.min(1, Math.max(0,(event.clientX-rect.left)/rect.width));
+  const seconds = fraction * DURATION;
+  const phase = PHASES.findLast(item => item.start <= seconds);
+  preview.textContent = t('phase.' + phase.key) + ' · ' + seconds.toFixed(1) + 's';
+  preview.hidden = false;
+  const half = preview.offsetWidth/2;
+  preview.style.left = Math.min(rect.width-half,Math.max(half,fraction*rect.width)) + 'px';
+});
+for (const type of ['pointerleave','pointercancel','pointerup']) {
+  progress.addEventListener(type, () => { preview.hidden = true; });
+}
 progress.addEventListener('input', () => seek(progress.value));
-document.querySelectorAll('.phase-ticks button').forEach((button) => { button.disabled = true; button.addEventListener('click', () => seek(button.dataset.time)); });
+document.querySelectorAll('.phase-ticks button').forEach((button) => { button.disabled = true; button.addEventListener('click', () => { deck.direct(); seek(button.dataset.time); }); });
 function redrawCamera() { if (available) update(sampleFlight(clock.time)); }
 $('zoom').addEventListener('input',event=>{cameraControl.setZoom(Number(event.target.value));redrawCamera();});
 $('zoom-auto').addEventListener('click',()=>{cameraControl.useAuto();redrawCamera();});
@@ -243,21 +301,57 @@ function finishDrag(event) {
   if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
 }
 for (const event of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(event,finishDrag);
+stage.addEventListener('dblclick',event=>{
+  if (!available) return;
+  if (cameraControl.mode === 'manual') cameraControl.useAuto();
+  else {
+    const rect = stage.getBoundingClientRect();
+    cameraControl.zoomAt(2.4,(event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height);
+  }
+  redrawCamera();
+});
 stage.addEventListener('keydown',event=>{
+  if (available && event.code==='Space') {
+    event.preventDefault();
+    if (!event.repeat) clock.playing ? pause() : play();
+    return;
+  }
   if (!available || stage.dataset.canPan!=='true') return;
   const delta={ArrowLeft:[.05,0],ArrowRight:[-.05,0],ArrowUp:[0,.05],ArrowDown:[0,-.05]}[event.key];
   if (!delta) return;
   event.preventDefault();cameraControl.pan(...delta);redrawCamera();
 });
-$('sound').addEventListener('click', async () => {
+for(const channel of ['sound','music']) $(channel).addEventListener('click', async () => {
   try {
-    await audio.toggle();
+    await audio.toggle(channel,clock.playing);
     soundUnavailable = false;
     updateUtilityLabels();
     audio.update(sampleFlight(clock.time), clock.playing);
   } catch { soundUnavailable = true; updateUtilityLabels(); }
 });
+let photoTimer;
+$('photo').addEventListener('click',async()=>{
+  const name='PagodaX-'+stage.dataset.feed+'-'+clock.time.toFixed(2)+'s.png';
+  const toast=$('photo-message');
+  try {
+    const url=URL.createObjectURL(await flight.photo());
+    const link=document.createElement('a');
+    link.download=name;
+    link.href=url;
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    toast.textContent=t('control.saved');
+  } catch { toast.textContent=t('control.photoFailed'); }
+  toast.hidden=false;
+  clearTimeout(photoTimer);
+  photoTimer=setTimeout(()=>{toast.hidden=true;},1600);
+});
 function updateUtilityLabels() {
+  const musicKey=audio.scoreUnavailable?'control.musicUnavailable':audio.music?'control.musicOff':'control.musicOn';
+  $('music').setAttribute('aria-pressed',String(audio.music&&!audio.scoreUnavailable));
+  $('music').setAttribute('aria-label',t(musicKey));
+  $('music').title=t(musicKey);
+  $('music').disabled=!available||audio.scoreUnavailable||soundUnavailable;
   $('sound').setAttribute('aria-pressed', String(audio.enabled));
   const soundKey = soundUnavailable ? 'control.soundUnavailable' : $('sound').getAttribute('aria-pressed') === 'true' ? 'control.soundOff' : 'control.soundOn';
   $('sound').setAttribute('aria-label', t(soundKey));
@@ -278,35 +372,9 @@ document.addEventListener('visibilitychange', () => {
   else { updateTime(); wake(); }
 });
 reducedMotion.addEventListener('change', () => {
-  if (reducedMotion.matches) { wasPlaying = false; pause(); }
+  if (reducedMotion.matches) { pause(); }
 });
 
-const dialog = $('atmosphere-dialog');
-function fitArchive() {
-  if (!dialog.open) return;
-  const viewportHeight=window.visualViewport?.height||innerHeight;
-  const maxWidth=Math.min(980,document.documentElement.clientWidth*.94);
-  const maxHeight=viewportHeight*.92;
-  const css=getComputedStyle(dialog);
-  const px=name=>parseFloat(css[name])||0;
-  const horizontal=px('paddingLeft')+px('paddingRight')+px('borderLeftWidth')+px('borderRightWidth');
-  const vertical=px('paddingTop')+px('paddingBottom')+px('borderTopWidth')+px('borderBottomWidth');
-  const intro=dialog.querySelector('.study-intro'),heading=dialog.querySelector('.dialog-heading');
-  const ratio=2040/1536,minimumWidth=Math.min(maxWidth,300);
-  let width=maxWidth;
-  // Re-measure the copy after narrowing: English and Chinese wrap differently.
-  for(let pass=0;pass<6;pass++) {
-    dialog.style.width=width+'px';
-    const introCss=getComputedStyle(intro);
-    const textHeight=heading.getBoundingClientRect().height+intro.getBoundingClientRect().height+parseFloat(introCss.marginTop)+parseFloat(introCss.marginBottom);
-    const imageHeight=Math.max(1,Math.min((width-horizontal)/ratio,maxHeight-vertical-textHeight));
-    $('comparison').style.width=(imageHeight*ratio)+'px';
-    // CSS aspect-ratio also follows max-width immediately during viewport resize.
-    const nextWidth=Math.max(minimumWidth,Math.min(width,imageHeight*ratio+horizontal));
-    if(Math.abs(nextWidth-width)<.5) break;
-    width=nextWidth;
-  }
-}
 function fitDesktop() {
   const main=document.querySelector('main');
   if(!matchMedia('(min-width:1001px) and (min-height:700px)').matches) {
@@ -329,35 +397,25 @@ function fitDesktop() {
     width=nextWidth;
   }
 }
-function openArchive() { if (dialog.open) return; wasPlaying = clock.playing; pause(); dialog.showModal(); fitArchive(); }
 window.addEventListener('resize',fitDesktop);
 window.visualViewport?.addEventListener('resize',fitDesktop);
 document.addEventListener('fullscreenchange',fitDesktop);
 fitDesktop();
-window.addEventListener('resize',fitArchive);
-window.visualViewport?.addEventListener('resize',fitArchive);
-$('open-atmosphere').addEventListener('click', openArchive);
-dialog.querySelector('.close-dialog').addEventListener('click', () => dialog.close());
-dialog.addEventListener('click', (event) => { if (event.target === dialog) { const bounds = dialog.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close(); } });
-dialog.addEventListener('close', () => { if (wasPlaying) play(); });
-$('compare-range').addEventListener('input', (event) => {
-  const value = event.target.value;
-  $('comparison-haze').style.clipPath = `inset(0 0 0 ${value}%)`;
-  $('compare-line').style.left = `${value}%`;
-  $('comparison').style.setProperty('--comparison-color',visibilityColor(1-value/100));
-});
-
 function staticFallback(reason) {
   available = false;
   clock.pause(); cancelAnimationFrame(raf); raf = 0;
   audio.update(sampleFlight(clock.time), false);
   flight?.dispose(); flight = undefined;
-  document.querySelector('.fallback-photo').src = assetUrl(sampleFlight(clock.time).haze > .5 ? 'xian-haze.webp' : 'xian-clear.webp');
   $('tracking-panel').dataset.visible = 'false';
   $('tracking-panel').setAttribute('aria-hidden', 'true');
   $('tracking-panel').inert = true;
-  for (const el of [$('play'), $('sound'), $('zoom'), $('zoom-auto'), progress, ...document.querySelectorAll('.phase-ticks button')]) el.disabled = true;
+  for (const el of flightControls) el.disabled = true;
   stage.dataset.ready = 'fallback'; stage.dataset.phase = 'STATIC';
+  stage.dataset.feed = 'ground';
+  deck.direct();
+  $('end-card').style.opacity = 0;
+  $('end-card').setAttribute('aria-hidden','true');
+  $('target-marker').style.opacity = 0;
   fallbackReason = reason;
   renderFallbackMessage();
   updateTransport(sampleFlight(clock.time));
@@ -365,6 +423,7 @@ function staticFallback(reason) {
 }
 
 function renderFallbackMessage() {
+  deck.update(sampleFlight(0));
   message.hidden = false;
   message.replaceChildren();
   const paragraph = document.createElement('p');
@@ -381,7 +440,6 @@ $('language').addEventListener('click', () => {
   setLocale(getLocale() === 'en' ? 'zh-CN' : 'en');
   applyTranslations();
   fitDesktop();
-  fitArchive();
   updateUtilityLabels();
   if (available) update(sampleFlight(clock.time));
   else {
@@ -394,21 +452,21 @@ $('language').addEventListener('click', () => {
 
 function loadingProgress(completed) {
   $('loading-progress').setAttribute('aria-valuenow', String(completed));
-  $('loading-progress').style.setProperty('--load-progress', completed / 5);
-  $('loading-count').textContent = `${String(completed).padStart(2,'0')} / 05`;
-  const key = completed === 5 ? 'loading.ready' : completed >= 4 ? 'loading.cameras' : 'loading.images';
+  $('loading-progress').style.setProperty('--load-progress', completed / LOAD_STEPS);
+  $('loading-count').textContent = `${String(completed).padStart(2,'0')} / ${String(LOAD_STEPS).padStart(2,'0')}`;
+  const key = completed === LOAD_STEPS ? 'loading.ready' : completed >= LOAD_STEPS-1 ? 'loading.cameras' : 'loading.images';
   $('loading-step').dataset.i18n = key;
   $('loading-step').textContent = t(key);
 }
 try {
   flight = await createFlightRenderer($('flight-visuals'), () => staticFallback('CONTEXT_LOST'), placeMarker, cameraControl, loadingProgress);
   available = true;
-  for (const el of [$('play'), $('sound'), $('zoom'), $('zoom-auto'), progress, ...document.querySelectorAll('.phase-ticks button')]) el.disabled = false;
+  for (const el of flightControls) el.disabled = false;
   applyTranslations();
   updateUtilityLabels();
   message.hidden = true;
   update(sampleFlight(0));
-  loadingProgress(5);
+  loadingProgress(LOAD_STEPS);
 } catch (error) { staticFallback(error.message); }
 finally {
   const shownAt = await loadingShownAt;
@@ -434,4 +492,4 @@ if (new URLSearchParams(location.search).has('inspect')) {
   };
 }
 window.addEventListener('pagehide', () => { pause(); });
-if (import.meta.hot) import.meta.hot.dispose(() => { clearInterval(wallClockTimer); cancelAnimationFrame(raf); window.removeEventListener('resize',fitDesktop); window.visualViewport?.removeEventListener('resize',fitDesktop); document.removeEventListener('fullscreenchange',fitDesktop); window.removeEventListener('resize',fitArchive); window.visualViewport?.removeEventListener('resize',fitArchive); flight?.dispose(); audio.dispose(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { clearInterval(wallClockTimer); cancelAnimationFrame(raf); window.removeEventListener('resize',fitDesktop); window.visualViewport?.removeEventListener('resize',fitDesktop); document.removeEventListener('fullscreenchange',fitDesktop); flight?.dispose(); audio.dispose(); });

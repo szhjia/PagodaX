@@ -4,10 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101112" />
-    <meta name="description" data-i18n-content="page.description" content="PagodaX: a pagoda launch mission grounded in real photography." />
+    <meta name="description" data-i18n-content="page.description" content="PagodaX: an ink-wash journey from Chang’an to the Moon." />
     <title data-i18n="page.title">PagodaX</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preload" as="image" href="/assets/xian-clear.webp" />
   </head>
   <body data-loading="true">
     <div class="preloader" id="preloader" role="status" aria-live="polite">
@@ -15,8 +14,8 @@
         <span class="preloader-code">PX–01</span>
         <div class="preloader-brand" aria-label="PagodaX">Pagoda<span>X</span><i></i></div>
         <p data-i18n="loading.caption">PREPARING LAUNCH SITE</p>
-        <div class="preloader-track" id="loading-progress" role="progressbar" aria-label="Preparing launch site" data-i18n-aria-label="loading.label" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0"><i></i></div>
-        <div class="preloader-detail"><span id="loading-step" data-i18n="loading.images">Loading imagery</span><span id="loading-count">00 / 05</span></div>
+        <div class="preloader-track" id="loading-progress" role="progressbar" aria-label="Preparing launch site" data-i18n-aria-label="loading.label" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0"><i></i></div>
+        <div class="preloader-detail"><span id="loading-step" data-i18n="loading.images">Loading imagery</span><span id="loading-count">00 / 08</span></div>
       </div>
     </div>
     <header class="site-header">
@@ -24,7 +23,6 @@
       <div class="program-name"><span class="tiny-cross" aria-hidden="true">+</span><span data-i18n="mission.eyebrow">EXPERIMENTAL FLIGHT / MISSION PX–01</span></div>
       <nav class="header-actions" aria-label="Page controls" data-i18n-aria-label="nav.controls">
         <button id="language" class="language-button" type="button" aria-label="Switch to Chinese" title="Switch to Chinese" data-i18n-aria-label="nav.switchLanguage" data-i18n-title="nav.switchLanguage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1m14 20-5-11-5 11m2-4h6"/></svg><span data-i18n="nav.currentLanguage">English</span></button>
-        <button class="archive-link" id="open-atmosphere"><span data-i18n="nav.archive">Weather archive</span><svg class="archive-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></button>
       </nav>
     </header>
 
@@ -33,9 +31,9 @@
       <section class="flight-window" aria-label="PagodaX launch mission" data-i18n-aria-label="scene.label">
         <div class="flight-visuals" id="flight-visuals">
         <div class="stage" id="stage" data-ready="false" data-can-pan="false" tabindex="0" aria-label="Main camera" data-i18n-aria-label="camera.interaction">
-          <img draggable="false" class="fallback-photo" src="/assets/xian-haze.webp" alt="Hazy view of the Giant Wild Goose Pagoda plaza" data-i18n-alt="scene.photo" />
+          <img draggable="false" class="fallback-scroll" src="/assets/scroll.webp" alt="The Giant Wild Goose Pagoda in an ink landscape" data-i18n-alt="scene.scroll" />
           <div class="image-shade"></div>
-          <div class="camera-top"><span><i class="status-dot"></i> <span class="camera-id" lang="en">CAM 01</span> <b id="camera-mode" data-i18n="scene.cameraMode">Earth · Xi’an · Giant Wild Goose Pagoda Launch Site</b></span><div class="atmosphere-meter"><span data-i18n="weather.conditions">WEATHER</span><strong id="visibility-label" data-i18n="weather.hazy">HAZY</strong><div><i id="visibility-bar"></i></div></div></div>
+          <div class="camera-top"><span><i class="status-dot"></i> <span id="camera-id" class="camera-id" lang="en">CAM 01</span> <b id="camera-mode" data-i18n="scene.cameraMode">Earth · Xi’an · Giant Wild Goose Pagoda Launch Site</b></span><div class="atmosphere-meter"><span id="conditions" data-i18n="weather.conditions">WEATHER</span><strong id="visibility-label" data-i18n="weather.hazy">HAZY</strong><div><i id="visibility-bar"></i></div></div></div>
           <div class="frame-corner corner-tl"></div><div class="frame-corner corner-tr"></div>
           <div class="frame-corner corner-bl"></div><div class="frame-corner corner-br"></div>
 
@@ -43,9 +41,10 @@
           <div class="camera-crosshair" aria-hidden="true"></div>
           <div class="target-marker" id="target-marker" aria-hidden="true"><i></i><span>PX–01<br /><span data-i18n="scene.signal">SIGNAL ACQUIRED</span></span></div>
           <div class="stage-message" id="stage-message" role="status"><span class="loading-orbit"></span><p data-i18n="scene.loading">Preparing flight</p></div>
-          <div class="end-card" id="end-card"><div class="end-wordmark">Pagoda<span>X</span></div><span class="end-tagline" data-i18n="scene.tagline">From Chang’an to the sky</span></div>
+          <output id="photo-message" hidden aria-live="polite"></output>
+          <div class="end-card" id="end-card"><div class="end-wordmark">Pagoda<span>X</span></div><span class="end-tagline" data-i18n="scene.tagline">From Chang’an to the Moon</span></div>
 
-          <div class="flight-bottom"><p id="scene-caption" data-i18n="scene.standby">An ancient tower. A new journey.</p><div class="flight-clock"><div class="clock-heading"><span class="clock-label" id="clock-label" data-i18n="scene.beijing">BEIJING TIME</span><time id="mission-date">----.--.--</time></div><time class="flight-time" id="mission-time">--:--:--</time></div></div>
+          <div class="flight-bottom"><p id="scene-caption" data-i18n="scene.standby">From Chang’an to the Moon.</p><div class="flight-clock"><div class="clock-heading"><span class="clock-label" id="clock-label" data-i18n="scene.beijing">BEIJING TIME</span><time id="mission-date">----.--.--</time></div><time class="flight-time" id="mission-time">--:--:--</time></div></div>
         </div>
         <aside class="tracking-panel" id="tracking-panel" data-visible="false" aria-hidden="true" inert aria-label="Ascent tracking camera: the pagoda rocket" data-i18n-aria-label="tracking.label">
           <header class="tracking-header"><span class="eyebrow" data-i18n="tracking.camera">CAM 02 / VEHICLE TRACKER</span><strong data-i18n="tracking.heading">ASCENT</strong><p><i class="status-dot"></i><span id="tracking-status" data-i18n="tracking.pad">PAD VIEW</span></p></header>
@@ -56,8 +55,8 @@
 
         <div class="telemetry">
           <div class="mission-status"><span class="metric-label" data-i18n="telemetry.status">FLIGHT STATUS</span><strong><i class="status-dot"></i><span id="phase-label" data-i18n="phase.STANDBY">Awaiting launch</span></strong></div>
-          <div class="metric"><span class="metric-label" data-i18n="telemetry.altitude">ALTITUDE</span><strong><span id="altitude">000</span><small data-i18n="unit.m">m</small></strong></div>
-          <div class="metric"><span class="metric-label" data-i18n="telemetry.speed">VELOCITY</span><strong><span id="velocity">0.0</span><small data-i18n="unit.speed">m/s</small></strong></div>
+          <div class="metric"><span class="metric-label" id="altitude-label" data-i18n="telemetry.altitude">ALTITUDE</span><strong><span id="altitude">000</span><small id="altitude-unit" data-i18n="unit.m">m</small></strong></div>
+          <div class="metric"><span class="metric-label" data-i18n="telemetry.speed">VELOCITY</span><strong><span id="velocity">0.0</span><small id="velocity-unit" data-i18n="unit.speed">m/s</small></strong></div>
           <div class="flight-profile" id="flight-instrument">
             <div class="instrument-tabs" role="tablist" aria-label="Flight instruments" data-i18n-aria-label="instrument.label">
               <button type="button" id="instrument-tab-profile" role="tab" aria-selected="true" aria-controls="instrument-panel-profile" data-panel="0" data-i18n="instrument.profile">PROFILE</button>
@@ -67,7 +66,7 @@
             </div>
             <div class="instrument-window"><div class="instrument-track">
               <div class="instrument-panel" id="instrument-panel-profile" role="tabpanel" aria-labelledby="instrument-tab-profile" aria-hidden="false">
-                <svg viewBox="0 0 260 36" preserveAspectRatio="none" role="img" aria-label="Altitude over mission time" data-i18n-aria-label="profile.chart"><path class="profile-grid" d="M1 5h258M1 19h258M1 33h258M65 2v32M130 2v32M195 2v32"/><polyline id="profile-line" points="1,33"/><circle id="profile-dot" cx="1" cy="33" r="2"/></svg>
+                <svg viewBox="0 0 260 36" preserveAspectRatio="none" role="img" aria-label="Altitude over mission time" data-i18n-aria-label="forecast.track"><path class="profile-grid" d="M1 5h258M1 19h258M1 33h258M65 2v32M130 2v32M195 2v32"/><polyline id="profile-line" points="1,33"/><circle id="profile-dot" cx="1" cy="33" r="2"/></svg>
               </div>
               <div class="instrument-panel" id="instrument-panel-propellant" role="tabpanel" aria-labelledby="instrument-tab-propellant" aria-hidden="true" inert>
                 <div class="instrument-readings"><div><span data-i18n="instrument.remaining">REMAINING</span><strong id="propellant-remaining">100.0%</strong></div><div><span data-i18n="instrument.consumed">CONSUMED</span><strong class="secondary-reading" id="propellant-used">0.0%</strong></div></div>
@@ -81,7 +80,7 @@
                 <div class="forecast-layout">
                   <svg class="orbit-chart" viewBox="0 0 120 32" role="img" aria-label="Target orbit in perspective" data-i18n-aria-label="forecast.chart">
                     <defs><radialGradient id="earth-light" cx="32%" cy="25%" r="80%"><stop offset="0" stop-color="#435a62"/><stop offset="1" stop-color="#131d24"/></radialGradient></defs>
-                    <path class="orbit-axis" d="M7 16h106M60 1v30"/>
+                    <g id="earth-orbit"><path class="orbit-axis" d="M7 16h106M60 1v30"/>
                     <path id="orbit-far" class="orbit-far"/>
                     <circle class="orbit-earth" cx="60" cy="16" r="9"/>
                     <ellipse class="earth-grid" cx="60" cy="16" rx="9" ry="3"/><ellipse class="earth-grid" cx="60" cy="16" rx="3.5" ry="9"/>
@@ -89,14 +88,21 @@
                     <path id="orbit-transfer" class="orbit-transfer"/>
                     <circle id="orbit-insertion" class="orbit-insertion" r="1.8"/>
                     <path id="orbit-direction" class="orbit-direction"/>
+                    </g>
+                    <g id="moon-route" visibility="hidden">
+                      <circle class="orbit-earth" cx="11" cy="19" r="8"/>
+                      <circle cx="107" cy="12" r="5" fill="#c9bfa8"/>
+                      <circle cx="105" cy="11" r="2" fill="#968f84"/>
+                      <path class="orbit-transfer" d="M16 13 Q58 -4 102 12"/>
+                    </g>
                     <path id="orbit-flown" class="orbit-flown" d="M60,7"/>
-                    <circle class="orbit-pad" cx="60" cy="7" r="1.2"/>
+                    <circle id="orbit-pad" class="orbit-pad" cx="60" cy="7" r="1.2"/>
                     <circle id="orbit-halo" class="orbit-halo" cx="60" cy="7" r="3.5"/>
                     <circle id="orbit-craft" class="orbit-craft" cx="60" cy="7" r="2"/>
                     <text id="orbit-current-height" class="orbit-current-height" x="115" y="30" text-anchor="end">↑ 0.00 km</text>
                   </svg>
-                  <div class="forecast-countdown"><span data-i18n="forecast.insertion">INSERTION IN</span><strong id="insertion-countdown">09:00</strong></div>
-                  <div class="forecast-target"><span data-i18n="forecast.target">TARGET ORBIT</span><strong id="orbit-altitudes">320 × 340 <small data-i18n="unit.km">km</small></strong><span id="orbit-elements">53° · 91.0 min</span></div>
+                  <div class="forecast-countdown"><span id="forecast-eta" data-i18n="forecast.insertion">INSERTION IN</span><strong id="insertion-countdown">09:00</strong></div>
+                  <div class="forecast-target"><span id="forecast-target" data-i18n="forecast.target">TARGET ORBIT</span><strong id="orbit-altitudes">320 × 340 km</strong><span id="orbit-elements">53° · 91.0 min</span></div>
                 </div>
               </div>
             </div></div>
@@ -105,23 +111,25 @@
         </div>
 
         <div class="playback">
-          <div class="timeline-track"><input id="progress" type="range" min="0" max="48" step="0.01" value="0" aria-label="Mission progress" data-i18n-aria-label="timeline.label" disabled /><div class="phase-ticks" id="phase-ticks"><button data-time="0" data-i18n="tick.countdown">Countdown</button><button data-time="6" data-i18n="tick.ignition">Ignition</button><button data-time="12" data-i18n="tick.liftoff">Liftoff</button><button data-time="24" data-i18n="tick.cloud">Cloud break</button><button data-time="32" data-i18n="tick.ascent">Ascent</button><button data-time="42" data-i18n="tick.beyond">Beyond</button></div></div>
+          <div class="timeline-track"><output id="preview-time" aria-hidden="true" hidden></output><input id="progress" type="range" min="0" max="78" step="0.01" value="0" aria-label="Mission progress" data-i18n-aria-label="timeline.label" disabled /><div class="phase-ticks" id="phase-ticks"></div></div>
           <div class="controls-row">
-            <div class="transport"><button class="play-button" id="play" type="button" lang="en" disabled aria-label="Launch" aria-pressed="false" aria-busy="false" data-latched="false"><span class="launch-face">LAUNCH</span></button><span class="elapsed"><span id="elapsed">00:00</span></span></div>
-            <div class="utilities"><div class="zoom-control" role="group" aria-label="Camera zoom" data-i18n-aria-label="zoom.label" data-mode="auto"><button id="zoom-auto" type="button" aria-pressed="true" title="Follow the flight camera" data-i18n-title="zoom.autoTitle" disabled data-i18n="zoom.auto">AUTO</button><input id="zoom" type="range" min="1" max="5" step="0.01" value="1" aria-label="Camera zoom" data-i18n-aria-label="zoom.label" disabled /><output id="zoom-value" for="zoom">1.00×</output></div><button class="icon-button" id="sound" aria-label="Mute sound" data-i18n-aria-label="control.soundOff" title="Mute sound" data-i18n-title="control.soundOff" aria-pressed="true" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m9 4-4 4H2v4h3l4 4V4Z"/><path class="sound-muted" d="m13 8 5 5m0-5-5 5"/><path class="sound-waves" d="M12 7a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg></button><span class="utility-divider"></span><button class="icon-button" id="fullscreen" aria-label="View fullscreen" data-i18n-aria-label="control.fullscreen" title="View fullscreen" data-i18n-title="control.fullscreen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4" /></svg></button></div>
+            <div class="transport"><button class="play-button" id="play" type="button" lang="en" disabled aria-label="Launch" aria-pressed="false" aria-busy="false" data-latched="false"><span class="launch-face">LAUNCH</span></button><button id="hold" type="button" class="icon-button" hidden>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12M13 4v12" stroke-width="3"/></svg>
+            </button><span class="elapsed"><span id="elapsed">00:00</span></span></div>
+            <div class="camera-bank" role="group" aria-label="Camera feeds" data-i18n-aria-label="feed.label" id="camera-bank"></div>
+            <div class="utilities">
+<div class="zoom-control" role="group" aria-label="Camera zoom" data-i18n-aria-label="zoom.label" data-mode="auto"><button id="zoom-auto" type="button" aria-pressed="true" title="Follow the flight camera" data-i18n-title="zoom.autoTitle" disabled data-i18n="zoom.auto">AUTO</button><input id="zoom" type="range" min="1" max="5" step="0.01" value="1" aria-label="Camera zoom" data-i18n-aria-label="zoom.label" disabled /><output id="zoom-value" for="zoom">1.00×</output></div>
+              <button class="icon-button" id="photo" type="button" aria-label="Save camera frame" title="Save camera frame" data-i18n-title="control.photo" data-i18n-aria-label="control.photo" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h3L8 3h4l2 2.5h3q1.5 0 1.5 1.5v8q0 1.5-1.5 1.5H3q-1.5 0-1.5-1.5V7q0-1.5 1.5-1.5Z"/><circle cx="10" cy="11" r="3.5"/></svg></button>
+              <button class="icon-button" id="music" type="button" aria-label="Turn off music" aria-pressed="true" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15V5l10-2v10M7 8l10-2"/><ellipse cx="4.6" cy="15.5" rx="2.4" ry="1.9"/><ellipse cx="14.6" cy="13.5" rx="2.4" ry="1.9"/><path class="music-off" d="M2 2l16 16"/></svg></button>
+              <button class="icon-button" id="sound" aria-label="Mute sound" data-i18n-aria-label="control.soundOff" title="Mute sound" data-i18n-title="control.soundOff" aria-pressed="true" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m9 4-4 4H2v4h3l4 4V4Z"/><path class="sound-muted" d="m13 8 5 5m0-5-5 5"/><path class="sound-waves" d="M12 7a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg></button><span class="utility-divider"></span><button class="icon-button" id="fullscreen" aria-label="View fullscreen" data-i18n-aria-label="control.fullscreen" title="View fullscreen" data-i18n-title="control.fullscreen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4" /></svg></button></div>
           </div>
         </div>
       </section>
 
     </main>
-    <div class="bottom-signoff"><span>PagodaX © 2026</span><span data-i18n="footer.origin">IMAGINED IN CHANG’AN</span><span data-i18n="footer.credit">REAL PHOTOGRAPHY. UNRESTRAINED IMAGINATION.</span></div>
+    <div class="bottom-signoff"><span>PagodaX © 2026</span><span data-i18n="footer.origin">IMAGINED IN CHANG’AN</span><span data-i18n="footer.credit">MOUNTAINS IN INK. A TOWER IN FLIGHT.</span></div>
 
-    <dialog id="atmosphere-dialog" aria-labelledby="atmosphere-title">
-      <div class="dialog-heading"><div><p class="eyebrow" data-i18n="archive.eyebrow">ATMOSPHERIC STUDY / 001</p><h2 id="atmosphere-title" data-i18n="archive.title">One viewpoint. Different skies.</h2></div><button class="icon-button close-dialog" aria-label="Close weather archive" data-i18n-aria-label="archive.close">✕</button></div>
-      <p class="study-intro" data-i18n="archive.intro">Weather imagery of the Giant Wild Goose Pagoda. Drag the divider to compare visibility near and far.</p>
-      <div class="comparison" id="comparison"><img draggable="false" src="/assets/xian-clear.webp" alt="Photograph of the Giant Wild Goose Pagoda in clear weather" data-i18n-alt="archive.clearAlt" loading="lazy" /><div class="comparison-haze" id="comparison-haze"><img draggable="false" src="/assets/xian-haze.webp" alt="The pagoda disappears in heavy haze while the foreground remains visible" data-i18n-alt="archive.hazeAlt" loading="lazy" /></div><span class="compare-label clear-label" data-i18n="archive.clear">CLEAR PHOTOGRAPH</span><span class="compare-label haze-label" data-i18n="archive.haze">HAZE STUDY</span><div class="compare-line" id="compare-line"><span>↔</span></div><input type="range" min="0" max="100" value="50" aria-label="Clear and hazy image comparison divider" data-i18n-aria-label="archive.slider" id="compare-range" /></div>
-    </dialog>
-    <noscript><p class="noscript" data-i18n="page.noscript">Enable JavaScript to watch the launch and open the weather archive.</p></noscript>
+    <noscript><p class="noscript" data-i18n="page.noscript">Enable JavaScript to watch the launch.</p></noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

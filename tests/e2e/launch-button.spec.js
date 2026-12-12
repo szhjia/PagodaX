@@ -40,15 +40,15 @@ test('实体发射键途中锁住下陷，完成后自动弹起并可再次发�
   await page.locator('#language').click();
   await expect(button).toHaveText('LAUNCH');
   await expect(button).toHaveAttribute('aria-pressed','true');
-  await page.evaluate(()=>window.__PAGODAX__.seek(47.99));
+  await page.evaluate(()=>window.__PAGODAX__.seek(77.99));
   await expect(button).toHaveAttribute('aria-pressed','true');
   await expect.poll(offset).toBeGreaterThan(raised+3);
-  await page.evaluate(()=>window.__PAGODAX__.seek(48));
+  await page.evaluate(()=>window.__PAGODAX__.seek(78));
   await expect(button).toBeEnabled();
   await expect(button).toHaveText('LAUNCH');
   await expect(button).toHaveAttribute('aria-pressed','false');
   await expect(face).toHaveCSS('color',restingColor);
-  await expect(page.locator('.elapsed')).toHaveText('00:48');
+  await expect(page.locator('.elapsed')).toHaveText('01:18');
   await expect.poll(offset).toBeCloseTo(raised,1);
   // The completed mission releases the key; replay presses and latches it again.
   await button.click();
@@ -76,7 +76,7 @@ test('手机及减少动态效果下，键盘可触发固定英文发射键并�
   expect((await page.evaluate(()=>window.__PAGODAX__.state())).playing).toBe(true);
   await page.evaluate(()=>window.__PAGODAX__.pause());
   await expect(button).toHaveAttribute('aria-pressed','true');
-  await page.evaluate(()=>window.__PAGODAX__.seek(48));
+  await page.evaluate(()=>window.__PAGODAX__.seek(78));
   await expect(button).toHaveAttribute('aria-pressed','false');
   await expect(button).toBeEnabled();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

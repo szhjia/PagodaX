@@ -1,7 +1,3 @@
-import { WEATHER_ALIGNMENT } from './weather-alignment.js';
-const alignment=WEATHER_ALIGNMENT;
-const alignmentDeterminant=alignment.a*alignment.d-alignment.b*alignment.c;
-
 export const noise = /* glsl */`
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
 float noise2(vec2 p) {
@@ -11,100 +7,112 @@ float noise2(vec2 p) {
 float fbm(vec2 p) { return .55*noise2(p)+.28*noise2(p*2.03)+.17*noise2(p*4.13); }
 `;
 
-export const photoVertex = /* glsl */`
-varying vec2 vPhoto;
+export const scrollVertex = /* glsl */`
+varying vec2 vScroll;
 void main() {
-  vPhoto=vec2((position.x+1020.)/2040.,(position.y+768.)/1536.);
+  vScroll=position.xy/vec2(2040.,1536.)+.5;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`;
 
-export const photoFragment = /* glsl */`
-uniform sampler2D clearMap, hazeMap, plateMap, foregroundMap;
-uniform float hazeRegistration, hazeAmount, padClearance, plateAmount, time, flame, lift, airPressure, ignitionAge, foreground, clearance, viewMode, engineBase;
-varying vec2 vPhoto;
+export const scrollFragment = /* glsl */`
+uniform sampler2D reliefMap, courtMap, riverMap, paperMap;
+uniform float hazeAmount, time, flame, lift, airPressure, ignitionAge, foreground, clearance, viewMode, engineBase;
+varying vec2 vScroll;
 ${noise}
-vec2 registeredHazeUv(vec2 uv) {
-  if(hazeRegistration<.5) return uv;
-  vec2 pixel=vec2(uv.x*2040.,(1.-uv.y)*1536.);
-  pixel=mat2(${alignment.d},${-alignment.b},${-alignment.c},${alignment.a})*(pixel-vec2(${alignment.tx},${alignment.ty}))/${alignmentDeterminant};
-  return clamp(vec2(pixel.x/2040.,1.-pixel.y/1536.),vec2(.001),vec2(.999));
-}
 void main() {
-  vec2 uv=clamp(vPhoto,vec2(.001),vec2(.999));
-  vec2 source=uv;
+  vec2 uv=clamp(vScroll,vec2(.0005),vec2(.9995));
+  vec2 p=(uv-.5)*vec2(2040.,1536.);
   vec2 engine=vec2(1054./2040.,engineBase+lift/1536.);
-  float heat=exp(-pow((uv.x-engine.x)*24.,2.)-pow((uv.y-engine.y+.04)*11.,2.))*flame;
-  uv.x+=sin(uv.y*380.+time*17.)*.0008*heat;
-  vec2 pressureDelta=(uv-vec2(engine.x,engineBase+.14))*vec2(1.,1.33);
-  float distanceFromPad=length(pressureDelta);
-  float pressureFront=.035+ignitionAge*.018;
-  float pressureWave=exp(-pow((distanceFromPad-pressureFront)/.026,2.))*airPressure;
-  uv+=pressureDelta/max(.001,distanceFromPad)*pressureWave*.003*sin(distanceFromPad*210.-ignitionAge*6.);
-  vec3 base=mix(texture2D(clearMap,uv).rgb,texture2D(plateMap,uv).rgb,plateAmount);
-  float clearingRadius=.035+.055*smoothstep(0.,6.,ignitionAge);
-  float localClearing=exp(-pow(pressureDelta.x/clearingRadius,2.)-pow(pressureDelta.y/(clearingRadius*2.2),2.))*padClearance*.92;
-  vec3 color=mix(base,texture2D(hazeMap,registeredHazeUv(uv)).rgb,hazeAmount*(1.-localClearing));
-  float skyHeight=max(0.,(vPhoto.y-1.)*1536.);
-  vec3 horizon=mix(texture2D(clearMap,vec2(uv.x,.995)).rgb,texture2D(hazeMap,registeredHazeUv(vec2(uv.x,.995))).rgb,hazeAmount);
-  vec3 upper=vec3(.08,.20,.34);
-  float blue=smoothstep(80.,2200.,skyHeight)*clearance;
-  vec3 sky=mix(horizon,upper,blue);
-  float clouds=fbm(vec2(vPhoto.x*4.2+time*.007,vPhoto.y*2.7));
-  float band=exp(-pow((skyHeight-1600.)/1000.,2.));
-  sky=mix(sky,vec3(.66,.71,.74),smoothstep(.46,.78,clouds)*band*.65);
-  float highCloud=fbm(vec2(vPhoto.x*7.3-time*.003,vPhoto.y*1.9+18.));
-  sky+=smoothstep(.6,.83,highCloud)*.07*blue;
-  float extended=smoothstep(.93,1.06,vPhoto.y);
-  if(viewMode>.5) extended=1.;
-  color=mix(color,sky,extended);
-  float scattered=exp(-pow((uv.x-engine.x)*15.,2.)-pow((uv.y-engine.y+.03)*13.,2.));
-  color+=vec3(.32,.115,.023)*scattered*flame;
-  float alpha=foreground>.5?texture2D(foregroundMap,source).a:1.;
+  vec2 dist=(uv-engine)*vec2(15.,13.);
+  float scattered=exp(-dot(dist,dist))*flame;
+  float grain=texture2D(paperMap,p/620.).r-.55;
+  vec3 paper=vec3(.883,.844,.714);
+  vec3 ink=vec3(.009,.032,.034);
+  vec3 color;
+  float alpha=1.;
+  if(foreground>.5) {
+    vec4 river=texture2D(riverMap,uv);
+    alpha=river.a;
+    color=river.rgb;
+    float bloom=fbm(p*vec2(.019,.04));
+    color+=vec3(.036,.049,.045)*bloom*bloom*(1.-color);
+  } else if(viewMode>.5) {
+    // Broken horizontal ink strokes get more widely spaced above the clouds.
+    vec2 q=vec2(vScroll.x*6.,vScroll.y*6.);
+    float clouds=fbm(q*vec2(1.,2.8)+vec2(time*.027,0.));
+    float streak=fbm(q*vec2(1.6,16.));
+    float light=smoothstep(.24,.83,clouds+.18*streak);
+    color=mix(vec3(.064,.124,.138),paper,light*.66+.34*(1.-clearance));
+    grain=texture2D(paperMap,vScroll*vec2(3.,2.)).r-.55;
+  } else {
+    vec2 delta=(uv-vec2(engine.x,engineBase+.14))*vec2(1.,1.33);
+    float d=length(delta);
+    float wave=(d-.035-ignitionAge*.018)/.026;
+    uv+=delta/max(.001,d)*exp(-wave*wave)*airPressure*.003*sin(d*210.-ignitionAge*6.);
+    uv.x+=sin(uv.y*380.+time*17.)*.0008*scattered;
+    float mist=fbm(p*vec2(.004,.029)+vec2((1.-hazeAmount)*.43,0.));
+    float ridge=texture2D(reliefMap,uv+vec2(.0007,.0012)*grain).r;
+    float wash=smoothstep(.38,.8,mist);
+    vec3 sky=mix(paper,vec3(.40,.53,.52),smoothstep(180.,745.,p.y));
+    sky*=mix(vec3(.72,.86,.90),vec3(1.),hazeAmount);
+    vec3 mountains=mix(ink,vec3(.62,.665,.584),pow(ridge,.86));
+    float fog=.12+.27*hazeAmount+.24*wash+.36*(1.-smoothstep(40.,240.,p.y));
+    mountains=mix(mountains,paper,clamp(fog,0.,.92));
+    color=mix(mountains,sky,smoothstep(.78,.97,ridge));
+    color+=wash*.048;
+    vec4 courts=texture2D(courtMap,uv);
+    color=mix(color,mix(courts.rgb,paper,.24*hazeAmount),courts.a);
+    color=mix(color,paper,.10*wash);
+  }
+  color*=1.+grain*.23;
+  color+=vec3(.29,.093,.012)*scattered;
   gl_FragColor=vec4(color,alpha);
-  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
 export const towerVertex = /* glsl */`
 uniform float baseHeight;
-varying vec2 vUv;
-varying float vHeight;
-varying vec3 vNormal, vLocalNormal;
+varying vec3 vLocal, vNormal;
+varying float vTone;
 void main(){
-  vUv=uv; vHeight=baseHeight+position.y; vLocalNormal=normal;
-  // World-space sunlight must not rotate with the tracking camera.
+  vTone=color.r;
+  vLocal=position+vec3(0.,baseHeight,0.);
   vNormal=normalize(mat3(modelMatrix)*normal);
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-}
-`;
+}`;
+
 export const towerFragment = /* glsl */`
-uniform sampler2D frontMap, sideMap, brickMap;
-uniform float visibility, heat, haze, surfaceOnly;
-uniform vec3 hazeColor;
-varying vec2 vUv;
-varying float vHeight;
-varying vec3 vNormal, vLocalNormal;
+uniform sampler2D paperMap;
+uniform float heat, haze, night, lanterns;
+varying vec3 vLocal, vNormal;
+varying float vTone;
+${noise}
 void main(){
-  float sideFace=step(.5,abs(vLocalNormal.x));
-  vec3 color=mix(texture2D(frontMap,vUv).rgb,texture2D(sideMap,vUv).rgb,sideFace);
-  if(surfaceOnly<.5) color*=mix(1.,.53,sideFace);
-  float horizontal=step(.99,abs(vLocalNormal.y));
-  float stone=max(step(.5,surfaceOnly)*(1.-step(1.5,surfaceOnly)),horizontal);
-  // Photos already contain diffuse lighting and occlusion; do not light them twice.
-  vec3 brick=texture2D(brickMap,vUv*vec2(3.,1.)).rgb;
-  float diffuse=.55+.45*max(dot(normalize(vNormal),normalize(vec3(-.4,.8,1.))),0.);
-  color=mix(color,brick*diffuse,stone);
-  color*=1.28;
-  // The cornice/roof use the exposed grey masonry, rather than golden wall paint.
-  if(surfaceOnly>1.5) color*=mix(vec3(1.),vec3(.68,.72,.76),sideFace*.5);
-  float engineBounce=exp(-max(0.,vHeight)/32.)*heat;
-  color+=vec3(.045,.016,.003)*engineBounce;
-  color=mix(color,hazeColor,haze);
-  gl_FragColor=vec4(color,visibility);
-  #include <tonemapping_fragment>
+  // Use object coordinates for dry brush texture so pigment travels with the tower.
+  vec2 p=vec2(vLocal.x+vLocal.z,vLocal.y);
+  float grain=texture2D(paperMap,p/173.).r-.55;
+  float wash=fbm(p*vec2(.067,.022));
+  vec3 n=normalize(vNormal);
+  float key=dot(n,normalize(vec3(-.68,.65,.88)));
+  float value=vTone*mix(.38,1.,smoothstep(-.15,.85,key));
+  vec2 brick=p/vec2(6.,1.85);
+  brick.x+=.5*mod(floor(brick.y),2.);
+  vec2 seam=abs(fract(brick)-.5);
+  float mortar=smoothstep(.405,.50,max(seam.x,seam.y));
+  float detail=1.-smoothstep(.48,1.1,fwidth(brick.y));
+  value*=.79+.38*wash+grain*.26-.18*detail*mortar;
+  vec3 ink=vec3(.005,.014,.017);
+  vec3 pigment=mix(vec3(.17,.21,.19),vec3(.78,.592,.36),smoothstep(.18,.72,value));
+  vec3 color=mix(ink,pigment,clamp(value,0.,1.));
+  // Cold light from the Earth on the shaded face, sunlight on the brickwork.
+  float side=max(0.,dot(n,normalize(vec3(.9,.4,-.3))));
+  color=mix(color,color*vec3(1.45,1.18,.92)+side*vec3(.07,.12,.19)*vTone,night);
+  float lit=smoothstep(0.,.16,lanterns-vLocal.y/465.);
+  color+=vec3(1.1,.44,.085)*lit*(1.-smoothstep(.02,.10,vTone));
+  color+=vec3(.16,.045,.006)*heat*exp(-max(0.,vLocal.y)/36.);
+  gl_FragColor=vec4(mix(color,vec3(.78,.72,.6),haze),1.);
   #include <colorspace_fragment>
-}
-`;
+}`;
 
 export const basicVertex = /* glsl */`
 varying vec2 vUv;
@@ -193,7 +201,7 @@ void main(){
   float d=length((vUv-.5)*2.);
   float n=fbm(vUv*7.+vec2(vAge*.25,time*.05));
   float a=(1.-smoothstep(.2,.98,d+(n-.5)*.6))*.48*vOpacity;
-  vec3 dust=mix(vec3(.20,.185,.17),vec3(.44,.415,.38),n);
+  vec3 dust=mix(vec3(.055,.089,.091),vec3(.56,.58,.504),n);
   vec3 color=mix(dust,vec3(.82,.38,.10),vHot*.65);
   gl_FragColor=vec4(color,a);
   #include <colorspace_fragment>

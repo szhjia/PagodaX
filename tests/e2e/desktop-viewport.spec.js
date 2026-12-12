@@ -10,7 +10,7 @@ test('4K及缩放后的最大化桌面整页适配视口，播放前后没有纵
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     for(const locale of ['en','zh-CN']) {
       if(await page.locator('html').getAttribute('lang')!==locale) await page.locator('#language').click();
-      for(const time of [0,12,24,42,48]) {
+      for(const time of [0,12,21,24,42,48,58.5,62,78]) {
         await page.evaluate(t=>window.__PAGODAX__.seek(t),time);
         const layout=await page.evaluate(()=>({viewport:{width:innerWidth,height:innerHeight},scroll:{width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},parts:[...document.querySelectorAll('.site-header,#stage,.telemetry,.playback,.bottom-signoff')].map(el=>{const r=el.getBoundingClientRect();return {part:el.id||el.className,x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};})}));
         expect(layout.scroll.height,JSON.stringify({viewport,locale,time,layout})).toBeLessThanOrEqual(layout.viewport.height);
@@ -32,7 +32,7 @@ test('4K及缩放后的最大化桌面整页适配视口，播放前后没有纵
         await expect(page.locator('#fullscreen')).toBeInViewport();
         expect((await page.locator('#flight-instrument').boundingBox()).height).toBe(66);
         expect((await page.locator('#play').boundingBox()).height).toBe(48);
-        if(time===24) {
+        if(time===21) {
           await expect(page.locator('#tracking-panel')).toBeVisible();
           expect((await page.locator('#tracking-view').boundingBox()).height,JSON.stringify({viewport,locale})).toBeGreaterThan(80);
           const tracker=await page.locator('#tracking-panel').boundingBox(),weather=await page.locator('.atmosphere-meter').boundingBox();

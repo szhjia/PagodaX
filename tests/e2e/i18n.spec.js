@@ -12,19 +12,13 @@ async function interfaceText(page) {
   });
 }
 
-test('默认纯英文，右上角可切换纯中文并记住选择，天气入口带同字号箭头', async ({page}) => {
+test('默认纯英文，右上角可切换纯中文并记住选择，不再提供天气档案', async ({page}) => {
   await ready(page);
   await expect(page.locator('html')).toHaveAttribute('lang','en');
   await expect(page.locator('.site-header [data-i18n="mission.eyebrow"]')).toHaveText('EXPERIMENTAL FLIGHT / MISSION PX–01');
   await expect(page.locator('.mission-heading')).toHaveCount(0);
-  await expect(page.locator('#open-atmosphere')).toHaveText('Weather archive');
+  await expect(page.locator('#open-atmosphere,#atmosphere-dialog')).toHaveCount(0);
   expect(await interfaceText(page)).not.toMatch(/\p{Script=Han}/u);
-  const language=await page.locator('#language').boundingBox(), archive=await page.locator('#open-atmosphere').boundingBox();
-  expect(language.x+language.width).toBeLessThan(archive.x);
-  await expect(page.locator('#open-atmosphere .archive-arrow')).toBeVisible();
-  const arrow=await page.locator('.archive-arrow').boundingBox();
-  const fontSize=await page.locator('#open-atmosphere').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
-  expect(arrow.width).toBeCloseTo(fontSize,1);
   await expect(page.locator('select#language')).toHaveCount(0);
   await expect(page.locator('#language')).toHaveAccessibleName('Switch to Chinese');
   await expect(page.locator('#language')).toHaveText('English');
@@ -35,9 +29,6 @@ test('默认纯英文，右上角可切换纯中文并记住选择，天气入�
   await expect(page.locator('#mission-title')).toHaveText('PagodaX 发射任务');
   await expect(page.locator('#play')).toHaveAccessibleName('Launch');
   expect((await interfaceText(page)).replaceAll('PagodaX','').replaceAll('LAUNCH','').replace(/CAM\s*01/g,'')).not.toMatch(/[A-Za-z]{3,}/);
-  await page.getByRole('button',{name:'天气档案',exact:true}).click();
-  await expect(page.locator('#atmosphere-title')).toHaveText('同一机位，不同天气。');
-  await page.keyboard.press('Escape');
   await page.reload();
   await expect(page.locator('#stage')).toHaveAttribute('data-ready','true');
   await expect(page.locator('#language')).toHaveAccessibleName('切换到英文');
@@ -65,7 +56,7 @@ test('运行中切换语言保持时间、播放、声音及资源状态，结�
   await page.locator('#language').click();
   expect((await page.evaluate(()=>window.__PAGODAX__.state())).playing).toBe(true);
   await expect(page.locator('#play')).toHaveAccessibleName('Launch');
-  await page.evaluate(()=>{window.__PAGODAX__.pause();window.__PAGODAX__.seek(48);});
+  await page.evaluate(()=>{window.__PAGODAX__.pause();window.__PAGODAX__.seek(78);});
   await expect(page.locator('#end-card')).toHaveCSS('opacity','1');
   await page.waitForTimeout(300);
   await expect(page.locator('#end-card')).toHaveCSS('opacity','1');
@@ -82,17 +73,12 @@ test('手机两种语言无横向溢出，语言存储被禁用仍可切换，�
     Storage.prototype.getItem=()=>{throw new Error('blocked');};
     Storage.prototype.setItem=()=>{throw new Error('blocked');};
   });
-  await page.route('**/assets/xian-cleanplate.webp',route=>route.abort());
+  await page.route('**/assets/courts.webp',route=>route.abort());
   await page.goto('/');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready','fallback');
   await expect(page.locator('#stage-message')).toContainText('Scene assets could not be loaded');
   for (const locale of ['zh-CN','en']) {
     await page.locator('#language').click();
-    const language=await page.locator('#language').boundingBox(), archive=await page.locator('#open-atmosphere').boundingBox();
-    expect(language.x+language.width).toBeLessThan(archive.x);
-    const arrow=await page.locator('.archive-arrow').boundingBox();
-    const fontSize=await page.locator('#open-atmosphere').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
-    expect(arrow.width).toBeCloseTo(fontSize,1);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await expect(page.locator('#stage-message')).toContainText(locale==='en'?'Scene assets could not be loaded':'场景资源暂时未能载入');
     await expect(page.locator('#play')).toBeDisabled();

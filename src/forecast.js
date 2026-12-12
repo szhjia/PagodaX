@@ -1,19 +1,29 @@
-import { IGNITION_TIME, clamp, sampleFlight } from './flight.js';
+import { IGNITION_TIME, ORBIT_TIME, TRANSFER_TIME, DESCENT_TIME, TOUCHDOWN_TIME, clamp, smooth, sampleFlight } from './flight.js';
 
-// Fictional mission's powered upper-ascent plan, beyond the 48-second camera sequence.
-// This is a target-orbit forecast, not a ballistic extrapolation of the vertical launch model.
+// The parking orbit is the first destination. The cut at insertion advances
+// the nine-minute flight plan to the start of the satellite pass.
 export const ORBIT_PLAN = Object.freeze({ earthRadiusKm: 6371, earthMu: 398600.435507, perigeeKm: 320, apogeeKm: 340, inclinationDeg: 53, insertionAfterIgnition: 540 });
 const a=ORBIT_PLAN.earthRadiusKm+(ORBIT_PLAN.perigeeKm+ORBIT_PLAN.apogeeKm)/2;
 const e=(ORBIT_PLAN.apogeeKm-ORBIT_PLAN.perigeeKm)/(2*a);
 export const ORBIT_PERIOD_SECONDS=2*Math.PI*Math.sqrt(a**3/ORBIT_PLAN.earthMu);
 export function sampleForecast(time) {
-  const elapsed=Math.max(0,(Number.isFinite(time)?time:0)-IGNITION_TIME);
-  const remaining=Math.max(0,ORBIT_PLAN.insertionAfterIgnition-elapsed);
-  const altitude=sampleFlight(time).altitude;
+  const {altitude,space,time:at}=sampleFlight(time);
+  const elapsed=space ? ORBIT_PLAN.insertionAfterIgnition : Math.max(0,at-IGNITION_TIME);
+  const remaining=space ? Math.max(0,TOUCHDOWN_TIME-at) : ORBIT_PLAN.insertionAfterIgnition-elapsed;
   // Expand the first 5km of ascent in the schematic, while keeping the remaining
   // transfer dashed and the 9-minute insertion clock independent of the diagram scale.
-  const ascentProgress=.7*Math.sqrt(clamp(altitude/5000));
+  const ascentProgress=space ? 1 : .7*Math.sqrt(clamp(altitude/5000));
   return { remaining, altitude, ascentProgress, progress:clamp(elapsed/ORBIT_PLAN.insertionAfterIgnition), periodMinutes:ORBIT_PERIOD_SECONDS/60, perigeeKm:ORBIT_PLAN.perigeeKm, apogeeKm:ORBIT_PLAN.apogeeKm, inclinationDeg:ORBIT_PLAN.inclinationDeg };
+}
+
+export function moonRoute(frame) {
+  // Split the quadratic at the current position so only the unflown leg is dashed.
+  // Give parking orbit and the final approach a short, visible part of the arc.
+  const t=.06 * smooth(ORBIT_TIME, TRANSFER_TIME, frame.time) + .88 * frame.transfer
+    + .06 * smooth(DESCENT_TIME, TOUCHDOWN_TIME, frame.time);
+  const cx=16+42*t, cy=13-17*t;
+  const x=cx*(1-t)+(58+44*t)*t, y=cy*(1-t)+(-4+16*t)*t;
+  return { x, y, path:`M16 13 Q${cx} ${cy} ${x} ${y}` };
 }
 export function formatInsertion(seconds) {
   const whole=Math.ceil(Math.max(0,seconds));

@@ -6,7 +6,7 @@ import { visibilityColor } from '../src/weather.js';
 test('预测基于点火后的9分钟入轨计划，随任务时钟推进且可回拨',()=>{
   assert.equal(formatInsertion(sampleForecast(0).remaining),'09:00');
   assert.equal(formatInsertion(sampleForecast(6).remaining),'09:00');
-  assert.equal(formatInsertion(sampleForecast(48).remaining),'08:18');
+  assert.equal(formatInsertion(sampleForecast(47.99).remaining),'08:19');
   assert.equal(formatInsertion(sampleForecast(546).remaining),'00:00');
   assert.equal(sampleForecast(1000).progress,1);
   for(const input of [-1,NaN,Infinity]) assert.equal(sampleForecast(input).remaining,540);
@@ -40,12 +40,12 @@ test('天气色带沿指定深紫、暗红、橙、黄、绿插值且异常输�
 });
 
 
-test('实际爬升航段放大，地面时停在发射点，结尾位置明显但尚未入轨',()=>{
+test('实际爬升航段放大，地面时停在发射点，切换卫星机位前尚未入轨',()=>{
   assert.equal(sampleForecast(0).ascentProgress,0);
   assert.equal(sampleForecast(6).ascentProgress,0);
   assert.equal(sampleForecast(12).ascentProgress,0);
   let last=0;
-  for(const time of [18,24,30,42,48]) {
+  for(const time of [18,24,30,42,47.99]) {
     const f=sampleForecast(time);
     assert.ok(f.ascentProgress>last);last=f.ascentProgress;
     assert.ok(f.ascentProgress<1);

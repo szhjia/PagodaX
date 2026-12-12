@@ -34,8 +34,47 @@ test('发射前主动静音，发射与重播不会重新打开声音', async ({
   await page.locator('#sound').click();
   await page.getByRole('button',{name:'Launch',exact:true}).click();
   expect(await page.evaluate(()=>window.__audioContexts.length)).toBe(0);
-  await page.evaluate(()=>{window.__PAGODAX__.pause();window.__PAGODAX__.seek(48);});
+  await page.evaluate(()=>{window.__PAGODAX__.pause();window.__PAGODAX__.seek(78);});
   await page.getByRole('button',{name:'Launch',exact:true}).click();
   await expect(page.locator('#sound')).toHaveAttribute('aria-pressed','false');
   expect(await page.evaluate(()=>window.__audioContexts.length)).toBe(0);
+});
+
+test('实际立体声配乐按进度启动，熄火滑行时仍有输出，暂停、静音和重开同步',async({page})=>{
+  await ready(page);
+  await page.evaluate(()=>{
+    const proto=window.AudioBufferSourceNode.prototype;
+    const start=proto.start;
+    window.__musicStarts=[];
+    proto.start=function(...args){
+      if(this.buffer?.numberOfChannels===2) {
+        const samples=this.buffer.getChannelData(0);
+        const at=Math.floor(args[1]*this.buffer.sampleRate);
+        const peak=samples.slice(at,at+2400).reduce((m,v)=>Math.max(m,Math.abs(v)),0);
+        window.__musicStarts.push({offset:args[1],duration:this.buffer.duration,peak});
+      }
+      return start.apply(this,args);
+    };
+  });
+  await page.locator('#phase-ticks [data-time="48"]').click();
+  await page.locator('button[data-feed=satellite]').click();
+  await page.locator('#hold').click();
+  await expect.poll(()=>page.evaluate(()=>window.__musicStarts.length)).toBeGreaterThan(0);
+  const first=await page.evaluate(()=>window.__musicStarts[0]);
+  expect(first.duration).toBe(78);
+  expect(first.offset).toBeGreaterThanOrEqual(48);
+  expect(first.peak).toBeGreaterThan(.01);
+  await page.locator('#music').click();
+  await expect(page.locator('#music')).toHaveAttribute('aria-pressed','false');
+  await expect(page.locator('#sound')).toHaveAttribute('aria-pressed','true');
+  const count=await page.evaluate(()=>{window.__PAGODAX__.seek(65);return window.__musicStarts.length;});
+  await page.locator('#music').click();
+  await expect.poll(()=>page.evaluate(()=>window.__musicStarts.length)).toBeGreaterThan(count);
+  expect(await page.evaluate(()=>window.__musicStarts.at(-1).offset)).toBeGreaterThanOrEqual(65);
+  await page.locator('#hold').click();
+  await expect.poll(()=>page.evaluate(()=>window.__audioContexts[0].masterGain.gain.value)).toBeLessThan(.001);
+  await page.locator('#music').click();
+  await page.reload();
+  await expect(page.locator('#stage')).toHaveAttribute('data-ready','true');
+  await expect(page.locator('#music')).toHaveAttribute('aria-pressed','false');
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { surfaceProjection } from '../src/surfaces.js';
+import { surfaceProjection } from '../references/photography/surfaces.js';
 
 test('斜拍立面校正四角与消失点，门窗不再二次倾斜', () => {
   const project = surfaceProjection([[20, 10], [80, 30], [80, 70], [20, 90]]);

@@ -1,5 +1,4 @@
-import { sampleFlight } from '../../src/flight.js';
-import { TOWER } from '../../src/calibration.js';
+import { sampleFlight, formatTelemetry } from '../../src/flight.js';
 import { test,expect } from '@playwright/test';
 
 async function ready(page) {
@@ -20,7 +19,7 @@ test('数值增长不会改变高度速度列、右侧仪表和飞行器释义�
     let baseline;
     for(const locale of ['en','zh-CN']) {
       if(await page.locator('html').getAttribute('lang')!==locale) await page.locator('#language').click();
-      for(const time of [0,6,12,18,24,32,42,48,0]) {
+      for(const time of [0,6,12,18,24,32,42,48,58.5,62,78,0]) {
         await page.evaluate(t=>window.__PAGODAX__.seek(t),time);
         const current=await geometry(page);
         baseline??=current;
@@ -45,7 +44,7 @@ test('四个面板保持可读宽度，数值和单位完整显示，中英文�
     await page.setViewportSize({width,height:1292});
     for(const locale of ['en','zh-CN']) {
       if(await page.locator('html').getAttribute('lang')!==locale) await page.locator('#language').click();
-      await page.evaluate(()=>window.__PAGODAX__.seek(48));
+      await page.evaluate(()=>window.__PAGODAX__.seek(58.5));
       for(const metric of await page.locator('.metric').all()) {
         const gap=await metric.evaluate(el=>el.querySelector('small').getBoundingClientRect().left-el.querySelector('strong>span').getBoundingClientRect().right);
         expect(gap).toBeGreaterThanOrEqual(0);expect(gap).toBeLessThanOrEqual(3.1);
@@ -74,14 +73,14 @@ test('四个面板保持可读宽度，数值和单位完整显示，中英文�
 
 test('同一播放帧的塔体位移、高度速度、时间轴及预测高度一致，暂停和回拨不串帧',async({page})=>{
   await ready(page);
-  for(const time of [0,6,11.9,12,12.1,14,18,24,30,42,45,48,18]) {
+  for(const time of [0,6,11.9,12,12.1,14,18,24,30,42,45,48,58.5,62,72,78,18]) {
     await page.evaluate(t=>window.__PAGODAX__.seek(t),time);
     const snapshot=await page.evaluate(()=>({state:window.__PAGODAX__.state(),altitude:document.querySelector('#altitude').textContent,speed:document.querySelector('#velocity').textContent,time:Number(document.querySelector('#stage').dataset.time)}));
     const frame=sampleFlight(time);
     expect(snapshot.state.renderTime).toBe(time);
-    expect(snapshot.state.vehicleLift).toBeCloseTo(frame.altitude*TOWER.height/64,6);
-    expect(snapshot.altitude).toBe(String(Math.round(frame.altitude)).padStart(3,'0'));
-    expect(snapshot.speed).toBe(frame.speed.toFixed(1));
+    expect(snapshot.state.vehicleLift).toBeCloseTo(frame.lift,6);
+    expect(snapshot.altitude).toBe(formatTelemetry(frame).altitude);
+    expect(snapshot.speed).toBe(formatTelemetry(frame).speed);
     expect(snapshot.time).toBe(time);
   }
   await page.evaluate(()=>{window.__PAGODAX__.seek(11.5);window.__PAGODAX__.play();});

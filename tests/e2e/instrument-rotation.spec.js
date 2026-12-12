@@ -8,7 +8,7 @@ async function ready(page) {
 test('离地后每3个任务秒顺序推移，结束固定在预测，回拨和重播恢复对应面板',async({page})=>{
   await ready(page);
   const tabs=page.getByRole('tab');
-  for(const [time,index] of [[0,0],[6,0],[11.99,0],[12,0],[14.99,0],[15,1],[17.99,1],[18,2],[21,3],[24,0],[27,1],[30,2],[33,3],[36,0],[39,1],[42,2],[45,3],[47.99,3],[48,3]]) {
+  for(const [time,index] of [[0,0],[6,0],[11.99,0],[12,0],[14.99,0],[15,1],[17.99,1],[18,2],[21,3],[24,0],[27,1],[30,2],[33,3],[36,0],[39,1],[42,2],[45,3],[47.99,3],[48,0],[55,2],[62,0],[72,0],[77.99,1],[78,3]]) {
     await page.evaluate(time=>window.__PAGODAX__.seek(time),time);
     await expect(tabs.nth(index),`mission time ${time}`).toHaveAttribute('aria-selected','true');
     await expect(page.getByRole('tabpanel')).toHaveCount(1);

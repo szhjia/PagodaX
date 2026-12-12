@@ -9,8 +9,11 @@ for (const line of baseline) {
   assert.equal(actual, expected, `${path} 原始照片发生变化`);
 }
 let firstLoad = 0;
-for (const file of ['xian-clear.webp', 'xian-haze.webp', 'xian-cleanplate.webp', 'pagoda-facade-photo.webp', 'pagoda-vehicle-mark.webp']) firstLoad += (await stat(`public/assets/${file}`)).size;
-for (const file of await readdir('dist/assets')) if (/\.(js|css)$/.test(file)) firstLoad += (await stat(`dist/assets/${file}`)).size;
+const assets = await readdir('dist/assets');
+const images = ['earth.webp', 'night.webp', 'moon.webp', 'changan.webp', 'courts.webp', 'river.webp', 'paper.webp', 'scroll.webp', 'pagoda-vehicle-mark.webp'];
+assert.deepEqual(assets.filter(file => /\.(webp|jpe?g|avif|png|gif)$/i.test(file)).sort(), images.sort(),
+  '发布目录的图像应只包含水墨图层、地月贴图、静帧和飞行器图标');
+for (const file of assets) firstLoad += (await stat(`dist/assets/${file}`)).size;
 firstLoad += (await stat('dist/index.html')).size;
 assert.ok(firstLoad < 8 * 1024 * 1024, `首屏资源 ${firstLoad} 超过8MiB`);
 const provenance = JSON.parse(await readFile('.agents/skills/provenance.json', 'utf8'));

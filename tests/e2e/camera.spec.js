@@ -44,7 +44,7 @@ test('1倍图片不产生原生拖拽浮图，5倍拖动改变真实相机，AUT
   await drag(page,50,30);
   expect(await page.evaluate(()=>window.__dragStarts)).toBe(0);
   expect((await state(page)).mainCameraX).toBe(0);
-  await expect(page.locator('.fallback-photo')).toHaveAttribute('draggable','false');
+  await expect(page.locator('.fallback-scroll')).toHaveAttribute('draggable','false');
   await zoom(page,5);
   const before=await state(page);
   await drag(page,50,30);
@@ -74,14 +74,12 @@ test('1倍图片不产生原生拖拽浮图，5倍拖动改变真实相机，AUT
   expect((await state(page)).mainCameraX).toBeGreaterThan(x);
 });
 
-test('天气档案照片也不能被浏览器拖出，回退禁用变焦', async ({page})=>{
-  await page.route('**/assets/xian-cleanplate.webp',route=>route.abort());
+test('场景资源失败时禁用变焦', async ({page})=>{
+  await page.route('**/assets/courts.webp',route=>route.abort());
   await page.goto('/');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready','fallback');
   await expect(page.locator('#zoom')).toBeDisabled();
   await expect(page.locator('#zoom-auto')).toBeDisabled();
-  await page.locator('#open-atmosphere').click();
-  for(const image of await page.locator('#comparison img').all()) await expect(image).toHaveAttribute('draggable','false');
 });
 
 test.describe('触摸摄像头',()=>{

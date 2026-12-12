@@ -15,7 +15,7 @@ test('AUTO同步动画倍率和机位，手动变焦接管后不被后续动画�
   assert.equal(camera.sample({x:0,y:90,zoom:1},view).zoom, 1);
 });
 
-test('按当前倍率把拖动距离换算为相机位移，并限制在摄影边缘', () => {
+test('按当前倍率把拖动距离换算为相机位移，并限制在画卷边缘', () => {
   const camera = new CameraControl();
   camera.sample({x:0,y:90,zoom:1},view);
   camera.setZoom(2);
@@ -38,4 +38,15 @@ test('1倍时不拖动，AUTO放大后拖动接管，返回AUTO恢复当前动�
   assert.equal(camera.mode, 'manual');
   camera.useAuto();
   assert.deepEqual(camera.sample({x:0,y:90,zoom:1},view), {x:0,y:90,zoom:1,mode:'auto'});
+});
+
+test('双击变焦时保留指针下的场景坐标', () => {
+  const camera = new CameraControl();
+  const auto = {x:34,y:118,zoom:1.38};
+  camera.sample(auto,view);
+  camera.zoomAt(2.4,.65,.4);
+  const next = camera.sample(auto,view);
+  assert.equal(next.zoom,2.4);
+  assert.ok(Math.abs(next.x + .15*view.width/next.zoom - (34 + .15*view.width/auto.zoom)) < 1e-6);
+  assert.ok(Math.abs(next.y + .1*view.height/next.zoom - (118 + .1*view.height/auto.zoom)) < 1e-6);
 });

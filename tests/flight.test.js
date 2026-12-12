@@ -1,38 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DURATION, IGNITION_TIME, LIFTOFF_TIME, TRACKING_DURATION, TRACKING_END, sampleFlight, MissionClock, formatMissionTime } from '../src/flight.js';
+import { DURATION, IGNITION_TIME, LIFTOFF_TIME, TRACKING_DURATION, TRACKING_END, ORBIT_TIME, TOUCHDOWN_TIME, sampleFlight, MissionClock, formatMissionTime } from '../src/flight.js';
 
 test('直接从6秒倒计时进入点火、离地与结尾', () => {
-  assert.equal(DURATION, 48);
+  assert.equal(DURATION, 78);
   assert.equal(sampleFlight(0).phase, 'COUNTDOWN');
   assert.equal(sampleFlight(5).phase, 'COUNTDOWN');
   assert.equal(sampleFlight(6).phase, 'IGNITION');
   assert.equal(sampleFlight(12).phase, 'LIFTOFF');
   assert.equal(sampleFlight(42).phase, 'BEYOND');
-  assert.equal(sampleFlight(48).complete, true);
+  assert.equal(sampleFlight(48).phase, 'ORBIT');
+  assert.equal(sampleFlight(55).phase, 'TRANSFER');
+  assert.equal(sampleFlight(62).phase, 'DESCENT');
+  assert.equal(sampleFlight(72).phase, 'LANDED');
+  assert.equal(sampleFlight(72).complete, false);
+  assert.equal(sampleFlight(78).complete, true);
 });
 
-test('点火后局部气流推动塔体渐显，结尾回到清晰原照', () => {
-  assert.equal(sampleFlight(IGNITION_TIME - .01).plate, 0);
-  assert.equal(sampleFlight(IGNITION_TIME).plate, 0);
-  assert.equal(sampleFlight(IGNITION_TIME).towerOpacity, 0);
+test('点火后的局部气流吹散云雾，结尾水墨画面保持清晰', () => {
+  assert.equal(sampleFlight(IGNITION_TIME).padClearance, 0);
   assert.equal(sampleFlight(IGNITION_TIME).airPressure, 0);
   const early = sampleFlight(IGNITION_TIME + .5);
   const later = sampleFlight(IGNITION_TIME + 2);
-  assert.ok(early.towerOpacity > 0 && early.towerOpacity < later.towerOpacity);
-  assert.ok(later.towerOpacity < 1);
+  assert.ok(early.padClearance > 0 && early.padClearance < later.padClearance);
+  assert.ok(later.padClearance < 1);
   assert.ok(later.airPressure > .9);
-  assert.equal(sampleFlight(LIFTOFF_TIME - 1).towerOpacity, 1);
-  assert.equal(sampleFlight(LIFTOFF_TIME - 1).plate, 1);
+  assert.equal(sampleFlight(LIFTOFF_TIME - 1).padClearance, 1);
   assert.equal(sampleFlight(IGNITION_TIME - .01).flame, 0);
   assert.equal(sampleFlight(LIFTOFF_TIME).altitude, 0);
   for (let time = 0; time <= DURATION; time++) {
     assert.ok(!['OBSERVATION', 'ATMOSPHERE'].includes(sampleFlight(time).phase));
   }
-  assert.equal(sampleFlight(TRACKING_END).photoReturn, 0);
-  assert.ok(sampleFlight(DURATION - 3).photoReturn > .5);
-  assert.equal(sampleFlight(DURATION).photoReturn, 1);
-  assert.equal(sampleFlight(DURATION).plate, 0);
   assert.equal(sampleFlight(DURATION).ending, 1);
 });
 
@@ -58,11 +56,11 @@ test('开场与点火阶段保持雾霾，离地后天气持续好转至清晰',
 
 test('跟踪30秒后才慢慢收回副镜头，结束前完全收拢', () => {
   assert.equal(sampleFlight(TRACKING_END).trackingRetraction, 0);
-  const first = sampleFlight(DURATION - 4);
-  const last = sampleFlight(DURATION - 1);
+  const first = sampleFlight(ORBIT_TIME - 4);
+  const last = sampleFlight(ORBIT_TIME - 1);
   assert.ok(first.trackingRetraction > 0 && first.trackingRetraction < last.trackingRetraction);
   assert.ok(last.trackingRetraction < 1);
-  assert.equal(sampleFlight(DURATION - .5).trackingRetraction, 1);
+  assert.equal(sampleFlight(ORBIT_TIME - .5).trackingRetraction, 1);
 });
 
 test('跳转为纯采样，越界钳制且异常输入回到起点', () => {
@@ -70,7 +68,7 @@ test('跳转为纯采样，越界钳制且异常输入回到起点', () => {
   sampleFlight(60);
   assert.deepEqual(sampleFlight(30), frame);
   assert.deepEqual(sampleFlight(-2), sampleFlight(0));
-  assert.deepEqual(sampleFlight(99), sampleFlight(60));
+  assert.deepEqual(sampleFlight(99), sampleFlight(DURATION));
   assert.deepEqual(sampleFlight(NaN), sampleFlight(0));
 });
 
@@ -106,7 +104,7 @@ test('离地后的30秒保持跟踪、动力和可见塔体，结尾才淡出', 
     const frame = sampleFlight(time);
     assert.equal(frame.flightSeconds, time - LIFTOFF_TIME);
     assert.ok(frame.flame > .95);
-    assert.ok(frame.towerOpacity > .6);
+    assert.ok(frame.padClearance > .6);
     assert.equal(frame.ending, 0);
   }
   assert.equal(sampleFlight(TRACKING_END - 1).cameraY, 0);
@@ -136,11 +134,11 @@ test('起步缓慢并持续加速，30秒爬升数千米，高度与速度保持
 
 test('品牌结尾在播放结束后保留，回拨时间轴才收起', () => {
   assert.equal(sampleFlight(42).ending, 0);
-  assert.equal(sampleFlight(45).ending, 0);
-  assert.ok(sampleFlight(46).ending > 0 && sampleFlight(46).ending < 1);
-  assert.equal(sampleFlight(46.5).ending, .5);
-  assert.ok(sampleFlight(47.99).ending < 1);
-  assert.equal(sampleFlight(48).ending, 1);
+  assert.equal(sampleFlight(75).ending, 0);
+  assert.ok(sampleFlight(76).ending > 0 && sampleFlight(76).ending < 1);
+  assert.equal(sampleFlight(76.5).ending, .5);
+  assert.ok(sampleFlight(77.99).ending < 1);
+  assert.equal(sampleFlight(78).ending, 1);
   assert.equal(sampleFlight(100).ending, 1);
   assert.equal(sampleFlight(0).ending, 0);
 });
@@ -150,7 +148,7 @@ test('推进剂包含点火等待消耗，余量与累计消耗守恒且回拨�
   assert.equal(sampleFlight(0).propellantRemaining, 1);
   assert.equal(sampleFlight(6).propellantUsed, 0);
   let previous=1;
-  for(let time=6;time<=48;time+=.5) {
+  for(let time=6;time<=DURATION;time+=.5) {
     const frame=sampleFlight(time);
     assert.ok(frame.propellantRemaining<=previous);
     assert.ok(frame.propellantRemaining>=0);
@@ -159,6 +157,6 @@ test('推进剂包含点火等待消耗，余量与累计消耗守恒且回拨�
   }
   assert.ok(Math.abs(sampleFlight(12).propellantRemaining-(1-.036/.3108))<1e-10);
   assert.ok(Math.abs(sampleFlight(48).propellantRemaining-(1-.252/.3108))<1e-10);
-  assert.equal(sampleFlight(100).propellantUsed,sampleFlight(48).propellantUsed);
+  assert.equal(sampleFlight(100).propellantUsed,sampleFlight(TOUCHDOWN_TIME).propellantUsed);
   assert.equal(sampleFlight(0).propellantRemaining,1);
 });

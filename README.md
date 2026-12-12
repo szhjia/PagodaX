@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md)
 
 **An ancient pagoda. A new trajectory.**
 
-A cinematic, interactive launch experience set in Xi’an. Real photography of the Giant Wild Goose Pagoda becomes the backdrop for a seven-stage spacecraft, nine engines, and a 48-second journey toward the sky.
+Launch the seven-storey Giant Wild Goose Pagoda from an ink painting of Chang’an. In 78 seconds, fly through the clouds, look back at Earth and touch down in the Moon’s Sea of Tranquility.
 
 [Experience PagodaX](https://szhjia.github.io/PagodaX/) · [Source and attribution](docs/references/SOURCES.md)
 
@@ -12,13 +12,18 @@ A cinematic, interactive launch experience set in Xi’an. Real photography of t
 
 ## The experience
 
-- **Two linked cameras.** A fixed ground view and a 30-second ascent tracker share one scene and mission clock.
+- **Chang’an in ink.** Geese cross the mountains above the riverside court. Zoom in to see the brick pilasters, recessed arches, timber rails, stepped eaves and finial stays.
+- **Explore the shot.** Double-click to zoom around the pointer and double-click again to return to automatic framing. Hover over the timeline to preview a phase and time. Use the button beside LAUNCH to pause or resume, or press Space with the main camera focused.
+- **Four cameras.** Only angles available at the pagoda’s current location appear. Switch between Site and Close-up before liftoff, Follow and Satellite in orbit, then Moon and Overhead on descent. Switching angles keeps the current time. Director takes over when a camera loses coverage. Use the timeline to jump between phases.
+- **Satellite photography.** Choose Orbit to jump to 00:48. Frame the Earth and pagoda together, then use the camera icon to save a PNG without captions or instruments.
+- **Moon landing.** From 00:59 to 01:05 the camera stays with the pagoda as the curve of the Moon opens into the horizon. The last 110 metres of descent begin at 01:02. The landing legs extend and the feet touch the surface at 01:12. As the dust settles, the windows light up one storey at a time. Switch angles, take a photo or launch again.
+- **Original score.** Web Audio synthesizes *Moon over Chang’an* in stereo. The note button toggles music and the speaker mutes all sound. The score follows seeks, pauses and tab visibility.
 - **A tactile launch key.** LAUNCH stays pressed with a subtle amber text glow during the sequence and releases when the flight ends. Scrub the timeline or jump between mission phases.
 - **Camera control.** Follow the automatic framing, or take over with 1–5× zoom and bounded drag-to-pan. Arrow keys pan the enlarged view.
-- **Live instruments.** Switch between flight profile, propellant remaining, engine status, and a moving orbital forecast with a sliding transition. From liftoff, panels advance every three mission seconds and finish on the forecast. Manual selection remains available; pausing also pauses rotation.
-- **Changing skies.** Haze gives way to clear air; the weather archive compares registered photographs with a draggable divider.
+- **Live instruments.** Switch between the flight profile, propellant, engine status and forecast. From liftoff, panels advance every three mission seconds and finish on the forecast. Pausing also pauses rotation. At orbit insertion the display switches to the lunar route and landing countdown. Altitude is relative to the nearer surface and plotted on a logarithmic scale.
+- **Changing skies.** Mist parts at ignition and the mountain ridges sharpen as the pagoda climbs.
 - **English and Simplified Chinese.** Switch in the header without restarting the flight. Language and mute preferences stay on your device.
-- **A measured loading screen.** The opening screen follows four completed image loads and the first rendered scene. It stays visible for at least 1.5 seconds, then fades into the console over 600 ms once everything is ready. Reduced-motion preferences skip the fade.
+- **A measured loading screen.** The opening screen follows seven completed image loads and the first rendered scene. It stays visible for at least 1.5 seconds, then fades into the console over 600 ms once everything is ready. Reduced-motion preferences skip the fade.
 
 The desktop console fits available viewport height while preserving the camera’s 1.95:1 aspect ratio. Smaller screens retain natural scrolling and a separate tracking view. Sound begins with the first launch gesture and can be muted.
 
@@ -49,7 +54,7 @@ npm run preview
 
 The [Pages workflow](.github/workflows/pages.yml) runs unit tests and builds the site before publishing `dist/`. Pushes to `main` deploy automatically; it can also be run manually from GitHub Actions. In a fork, enable **Settings → Pages → Source → GitHub Actions**. Relative asset URLs support project subdirectories without hard-coding a repository name.
 
-Only the five optimized runtime images are published. High-resolution originals, source artwork, local configuration and test output stay outside Git.
+The published assets contain the ink layers, Earth and Moon maps, a fallback still and the vehicle emblem.
 
 ## Verification
 
@@ -64,42 +69,46 @@ Browser checks use the project’s pinned Playwright package and an installed Go
 
 `npm run check:assets` is an additional local provenance check. It requires the original photographs in `data/`, which are deliberately excluded from the public repository. The public repository includes all assets needed to run, build and test the website.
 
-## Static deployment
-
-GitHub Actions tests and builds `main`, uploads **only `dist/`**, and deploys it to GitHub Pages. Enable **Settings → Pages → Source → GitHub Actions** when using a fork. See [the deployment workflow](.github/workflows/pages.yml).
-
-The Vite base is relative, and runtime image URLs use the same base. The output can therefore be hosted at a domain root or a project subdirectory without changing source paths. Any static host that serves `dist/` can run the experience.
-
 ## Images and performance
 
-Only five optimized WebP images ship with the website. Their combined size is **1.20 MiB**, down from **2.75 MiB** (56% smaller), with their original pixel dimensions preserved. The vehicle emblem uses lossless compression; photographic derivatives use WebP quality 82. Metadata is stripped. High-resolution originals, unused image studies, local editor configuration and historical screenshots are not deployed.
+Four WebP layers provide mountain relief, architecture, the riverbank and paper grain. Three more supply the day and night views of Earth and the Moon’s surface. The site also ships the vehicle emblem and an ink still for devices without WebGL. Normal builds use the existing assets.
 
-To regenerate the web images, place the source JPG/PNG files in the local, ignored `artwork-source/` directory and run:
+To rebuild the relief, follow the Blender and cwebp commands in [landscape.py](scripts/landscape.py). Run the commands below from the project root with the development server running for the still export.
 
 ```sh
-sh scripts/optimize-images.sh
+node scripts/paint-scroll.js
+node scripts/export-scroll.js http://127.0.0.1:5173/
+blender -b --factory-startup --python-exit-code 1 -P scripts/export-tower.py
 ```
 
-This optional authoring step uses `cwebp`; normal development and deployment use the committed WebP assets and do not require that tool. No original photograph is overwritten.
+The Blender export writes a standalone architectural study and render to the local, Git-ignored `artwork-source/` directory.
+
+With Vite running on port 5173, run `node scripts/export-journey.js` to save four clean PNG stills and the stereo WAV score in `artwork-source/flight/`. Pass an output directory as the first argument to choose a different destination.
+
+With FFmpeg installed, add `--film` to render a 78-second MP4 at 1872 × 960 and 24 fps. The film cuts to Follow at 00:15 to keep the pagoda in view without the tracking inset. It uses the score alone. Choose a fresh directory if `PagodaX.mp4` already exists.
 
 ## How it works
 
 | Location | Purpose |
 | --- | --- |
 | `src/flight.js` | One deterministic mission timeline for motion, readings and sound |
-| `src/renderer.js`, `src/shaders.js` | Three.js rendering, photographic composition and lighting |
-| `src/surfaces.js`, `src/tower.js` | Rectified photographic surfaces and seven-stage geometry |
-| `src/camera-control.js` | Automatic framing, manual zoom and bounded panning |
-| `src/forecast.js` | Current ascent position and planned future orbit |
-| `src/weather-alignment.js` | Shared registration of clear and hazy imagery |
+| `src/renderer.js`, `src/shaders.js` | Three.js rendering, ink compositing and lighting |
+| `src/masonry.js`, `src/tower.js` | Seven tiers, arched openings, eaves and finial |
+| `src/camera-control.js`, `src/camera-deck.js`, `src/shots.js` | Camera cuts, zoom and panning |
+| `src/sky.js`, `src/moonscape.js` | Planets, stars, lunar terrain, landing gear and dust |
+| `src/audio.js`, `src/score.js` | Engine effects, original score and playback synchronization |
+| `src/forecast.js` | Ascent, parking orbit and lunar route |
+| `src/geese.js` | Flock animation driven by mission time |
 | `src/i18n.js` | English and Simplified Chinese copy |
 | `public/assets/` | Optimized runtime images |
 | `tests/` | Unit and browser regression tests |
 
-The source imagery is registered against fixed buildings; the originals remain untouched. Tower surfaces use perspective-corrected photographs rather than a flat cutout. Both cameras render through a shared WebGL canvas.
+All four cameras render the same tower in one WebGL canvas. Frontal and oblique reference views guided the proportions, with hidden details inferred from visible structures. Reference photographs stay outside the published site.
+
+The film compresses orbit insertion and lunar transfer. The apparent size of the planets, the terrain and the telemetry are artistic interpretations. See the [image credits](docs/references/SOURCES.md) for the NASA maps.
 
 ## Creative context and credits
 
-PagodaX is a science-fiction artwork. Flight telemetry, propellant figures, future orbit and visibility colors belong to its fictional mission; they are not live aerospace or air-quality measurements. Generated imagery supplies the haze study and the local background repair behind the departing pagoda. The runtime facade uses O.Mustafin’s CC0 photograph. Details and source links are in [SOURCES.md](docs/references/SOURCES.md).
+The landscape, flight and visibility readings are fictional. See [SOURCES.md](docs/references/SOURCES.md) for artwork and model references.
 
 The website uses [Three.js](https://threejs.org/) and [Vite](https://vite.dev/). Project-scoped development skills retain their upstream licenses and [provenance](.agents/skills/provenance.json). Third-party licenses apply to their respective materials; this repository does not grant additional rights to the project’s photography or artwork.

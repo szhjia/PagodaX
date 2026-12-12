@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { ARCHIVE_CROP, WEATHER_ALIGNMENT, registerWeatherPoint, weatherComparisonTransform } from '../src/weather-alignment.js';
+import { ARCHIVE_CROP, WEATHER_ALIGNMENT, registerWeatherPoint, weatherComparisonTransform } from '../references/photography/weather-alignment.js';
 
 test('固定建筑配准将约20像素漂移收敛到两像素以内，公共裁切不露边',async()=>{
   const evidence=JSON.parse(await readFile(new URL('../docs/evidence/weather-registration.json',import.meta.url)));

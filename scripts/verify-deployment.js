@@ -18,6 +18,8 @@ try {
   const response = await page.goto(url.href);
   assert.equal(response.status(), 200);
   await page.locator('#stage[data-ready="true"]').waitFor({ timeout: 30000 });
+  const cameraOptions = () => page.locator('#camera-bank button:visible span').allTextContents();
+  assert.deepEqual(await cameraOptions(), ['Director','Site','Close-up']);
   const geometry = await page.evaluate(() => {
     const stage = document.querySelector('#stage').getBoundingClientRect();
     const title = document.querySelector('.program-name').getBoundingClientRect();
@@ -26,18 +28,28 @@ try {
   assert.ok(Math.abs(geometry.delta) < .5, JSON.stringify(geometry));
   assert.ok(Math.abs(geometry.ratio - 1.95) < .01);
   assert.ok(geometry.scrollHeight <= geometry.height);
-  await page.locator('#open-atmosphere').click();
-  await page.locator('#atmosphere-dialog[open]').waitFor();
-  assert.ok(await page.locator('.comparison img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)));
-  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#open-atmosphere,#atmosphere-dialog,#art').count(),0);
   await page.locator('#language').click();
   assert.equal(await page.locator('.program-name [data-i18n]').textContent(), '试验飞行 / 任务 PX–01');
   await page.locator('#language').click();
   await page.locator('#play').click();
   await page.waitForFunction(() => window.__PAGODAX__.state().playing);
-  await page.evaluate(() => { window.__PAGODAX__.pause(); window.__PAGODAX__.seek(24); });
+  await page.evaluate(() => { window.__PAGODAX__.pause(); window.__PAGODAX__.seek(21); });
   assert.equal(await page.locator('#tracking-panel').getAttribute('data-visible'), 'true');
-  await page.evaluate(() => window.__PAGODAX__.seek(48));
+  for (const [time, feed] of [[24,'chase'],[48,'satellite'],[62,'lunar'],[72,'lunar']]) {
+    await page.locator(`#phase-ticks [data-time="${time}"]`).click();
+    assert.equal(await page.locator('#stage').getAttribute('data-feed'),feed);
+    if (time===48) {
+      assert.deepEqual(await cameraOptions(), ['Director','Follow','Satellite']);
+      await page.locator('#camera-bank [data-feed=chase]').click();
+      assert.equal(await page.locator('#stage').getAttribute('data-time'),'48.000');
+    }
+  }
+  assert.deepEqual(await cameraOptions(), ['Director','Close-up','Overhead','Moon']);
+  assert.equal(await page.locator('#stage').getAttribute('data-phase'),'LANDED');
+  assert.equal(await page.locator('#altitude').textContent(),'000');
+  assert.equal(await page.locator('#velocity').textContent(),'0.0');
+  await page.locator('#progress').press('End');
   assert.equal(await page.locator('#end-card').evaluate(el => el.style.opacity), '1');
   await page.getByRole('tab', { name: 'FORECAST', exact: true }).click();
   await page.waitForTimeout(320);
@@ -45,7 +57,7 @@ try {
   await page.screenshot({ path: screenshot, fullPage: true });
   assert.deepEqual(failures, [], 'All deployed requests must succeed');
   assert.deepEqual(errors, [], 'The deployed app must not throw');
-  console.log(JSON.stringify({ url: target, geometry, requests: 'passed', launch: 'passed', archive: 'passed', language: 'passed', screenshot }, null, 2));
+  console.log(JSON.stringify({ url: target, geometry, requests: 'passed', launch: 'passed', language: 'passed', screenshot }, null, 2));
 } finally {
   await browser.close();
 }
