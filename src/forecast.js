@@ -1,4 +1,4 @@
-import { IGNITION_TIME, ORBIT_TIME, TRANSFER_TIME, DESCENT_TIME, TOUCHDOWN_TIME, clamp, smooth, sampleFlight } from './flight.js';
+import { HOME_TIME, IGNITION_TIME, ORBIT_TIME, TRANSFER_TIME, DESCENT_TIME, TOUCHDOWN_TIME, clamp, smooth, sampleFlight } from './flight.js';
 
 // The parking orbit is the first destination. The cut at insertion advances
 // the nine-minute flight plan to the start of the satellite pass.
@@ -6,10 +6,11 @@ export const ORBIT_PLAN = Object.freeze({ earthRadiusKm: 6371, earthMu: 398600.4
 const a=ORBIT_PLAN.earthRadiusKm+(ORBIT_PLAN.perigeeKm+ORBIT_PLAN.apogeeKm)/2;
 const e=(ORBIT_PLAN.apogeeKm-ORBIT_PLAN.perigeeKm)/(2*a);
 export const ORBIT_PERIOD_SECONDS=2*Math.PI*Math.sqrt(a**3/ORBIT_PLAN.earthMu);
-export function sampleForecast(time) {
-  const {altitude,space,time:at}=sampleFlight(time);
+export function sampleForecast(time, returnLeg=false) {
+  const {altitude,space:offWorld,returning,time:at}=sampleFlight(time,returnLeg);
+  const space=offWorld||returning;
   const elapsed=space ? ORBIT_PLAN.insertionAfterIgnition : Math.max(0,at-IGNITION_TIME);
-  const remaining=space ? Math.max(0,TOUCHDOWN_TIME-at) : ORBIT_PLAN.insertionAfterIgnition-elapsed;
+  const remaining=space ? Math.max(0,(returning?HOME_TIME:TOUCHDOWN_TIME)-at) : ORBIT_PLAN.insertionAfterIgnition-elapsed;
   // Expand the first 5km of ascent in the schematic, while keeping the remaining
   // transfer dashed and the 9-minute insertion clock independent of the diagram scale.
   const ascentProgress=space ? 1 : .7*Math.sqrt(clamp(altitude/5000));
@@ -19,10 +20,11 @@ export function sampleForecast(time) {
 export function moonRoute(frame) {
   // Split the quadratic at the current position so only the unflown leg is dashed.
   // Give parking orbit and the final approach a short, visible part of the arc.
-  const t=.06 * smooth(ORBIT_TIME, TRANSFER_TIME, frame.time) + .88 * frame.transfer
+  const t=frame.returning ? 1-(.06*smooth(81,90,frame.time)+.88*frame.transfer+.06*smooth(102,120,frame.time)) : .06 * smooth(ORBIT_TIME, TRANSFER_TIME, frame.time) + .88 * frame.transfer
     + .06 * smooth(DESCENT_TIME, TOUCHDOWN_TIME, frame.time);
   const cx=16+42*t, cy=13-17*t;
   const x=cx*(1-t)+(58+44*t)*t, y=cy*(1-t)+(-4+16*t)*t;
+  if (frame.returning) return {x,y,path:`M102 12 Q${58+44*t} ${-4+16*t} ${x} ${y}`};
   return { x, y, path:`M16 13 Q${cx} ${cy} ${x} ${y}` };
 }
 export function formatInsertion(seconds) {

@@ -8,7 +8,18 @@ export const ORBIT_TIME = TRACKING_END + 6;
 export const TRANSFER_TIME = 55;
 export const DESCENT_TIME = 62;
 export const TOUCHDOWN_TIME = 72;
-export const DURATION = TOUCHDOWN_TIME + 6;
+export const MOON_HOLD = TOUCHDOWN_TIME + 6;
+export const HOME_TIME = 120;
+export const DURATION = HOME_TIME + 6;
+export const RETURN_PHASES = [
+  {start: MOON_HOLD, key:'REIGNITION', tick:'reignite'},
+  {start:81, key:'DEPARTURE', tick:'depart'},
+  {start:90, key:'HOMEWARD', tick:'homeward'},
+  {start:102, key:'REENTRY', tick:'reentry'},
+  {start:110, key:'CLOUDS', tick:'clouds'},
+  {start:114, key:'APPROACH', tick:'approach'},
+  {start:HOME_TIME, key:'HOME', tick:'home'},
+];
 const SURFACE_DISTANCE = 376_292_000; // Approximate Earth-to-Moon surface gap in metres.
 const ORBIT_HIGH = 340_000;
 const LANDING_DECELERATION = 2.2;
@@ -62,19 +73,61 @@ function navigation(time, transfer) {
     acceleration: remaining > 0 ? -LANDING_DECELERATION : 0, moonRelative: true };
 }
 
+// Reserve 32% for the trip home. The ascent mass model still drives the
+// motion, while the gauge accounts for both legs of the show.
+const outboundFraction = .68;
+const initialPropellant = ASCENT.propellantFraction * (1 + ASCENT.fuelRate * (LIFTOFF_TIME - IGNITION_TIME));
+const transferBurn = .055, landingBurn = .10;
+const lunarBurn = ASCENT.fuelRate * (ORBIT_TIME - IGNITION_TIME) / initialPropellant + transferBurn + landingBurn;
+
+function homeward(time) {
+  const phase=RETURN_PHASES.findLast(stage=>time>=stage.start).key;
+  const elapsed=Math.max(0,Math.min(time,90)-81);
+  const transfer=smooth(90,102,time);
+  const moonDistance=2*elapsed**2+transfer*(SURFACE_DISTANCE-162-120000);
+  const moonRelative=moonDistance<SURFACE_DISTANCE/2;
+  const remaining=Math.max(0,HOME_TIME-time);
+  // Compressed atmospheric flight joins a real-time, 90 m final braking arc.
+  const atmosphere=Math.max(0,114-time)/12;
+  const altitude=time<102 ? Math.min(moonDistance,SURFACE_DISTANCE-moonDistance)
+    : 2.5*remaining**2+(120000-810)*atmosphere**3;
+  const speed=time<90 ? 4*elapsed : time<102 ? 36+10964*smooth(90,92,time)
+    : 5*remaining+(11000-90)*atmosphere**2;
+  const departure=smooth(78,80.5,time)*(1-smooth(89,92,time));
+  const braking=smooth(109,113,time)*(.9-.56*smooth(114,119,time))*(1-smooth(119.5,120,time));
+  const flame=departure+braking;
+  const propellantUsed=outboundFraction+.17*smooth(78,92,time)+.12*smooth(109,120,time);
+  const lunar=time<90, localEarth=time>=110;
+  const approach=1-smooth(84,90,time);
+  return {
+    time, phase, returning:true, complete:time===DURATION, moonHold:false,
+    space:!localEarth, lunar, moonRelative, landed:time>=HOME_TIME, transfer,
+    altitude, speed, acceleration:time<81?0:time<90?4:time>=114&&time<120?-5:0,
+    propellantUsed, propellantRemaining:1-propellantUsed,
+    lift:lunar || localEarth ? altitude*TOWER.height/64 : 0,
+    flame, gear:1-smooth(82,85,time)+smooth(112,116,time),
+    heat:smooth(101,104,time)*(1-smooth(106,111,time)),
+    dusk:smooth(76,118,time), lanterns:1-smooth(78,82,time)+smooth(117,123,time),
+    approach, surfaceDetail:1-smooth(85,88,time), overhead:approach,
+    dust:smooth(78,80,time)*(1-smooth(81,84,time)),
+    haze:0, padClearance:1, airPressure:0, trackingRetraction:1, flightSeconds:TRACKING_DURATION,
+    cloudClearance:1-smooth(109,114,time), cameraY:0, focus:0, zoom:1, shake:0,
+    ending:smooth(123,DURATION,time),
+  };
+}
+
 // All animation, including landing and the final hold, is seekable.
-export function sampleFlight(input) {
+export function sampleFlight(input, returnLeg=false) {
   const time = clamp(Number.isFinite(input) ? input : 0, 0, DURATION);
+  if (time > MOON_HOLD || (time===MOON_HOLD && returnLeg)) return homeward(time);
   const stage = PHASES.findLast((p) => time >= p.start);
   const elapsed = Math.max(0, time - LIFTOFF_TIME);
   const transfer = smooth(TRANSFER_TIME, DESCENT_TIME, time);
   const space = time >= ORBIT_TIME, lunar = time >= DESCENT_TIME, landed = time >= TOUCHDOWN_TIME;
   const { altitude, speed, acceleration, moonRelative = false } = navigation(time, transfer);
-  const { fuelRate, propellantFraction } = ASCENT;
-  const initialPropellant = propellantFraction * (1 + fuelRate * (LIFTOFF_TIME - IGNITION_TIME));
-  const ascentFuel = fuelRate * Math.max(0, Math.min(time, ORBIT_TIME) - IGNITION_TIME);
-  const propellantUsed = clamp(ascentFuel / initialPropellant + .055 * smooth(TRANSFER_TIME, TRANSFER_TIME + 3, time)
-    + .10 * smooth(DESCENT_TIME - 1, TOUCHDOWN_TIME, time));
+  const ascentFuel = ASCENT.fuelRate * Math.max(0, Math.min(time, ORBIT_TIME) - IGNITION_TIME);
+  const propellantUsed = outboundFraction * clamp((ascentFuel / initialPropellant + transferBurn * smooth(TRANSFER_TIME, TRANSFER_TIME + 3, time)
+    + landingBurn * smooth(DESCENT_TIME - 1, TOUCHDOWN_TIME, time)) / lunarBurn);
   // In orbit the world origin travels with the vehicle to preserve GPU precision.
   const lift = space && !lunar ? 0 : altitude * (TOWER.height / 64);
   const launch = smooth(IGNITION_TIME, IGNITION_TIME + 3, time) * (1 - smooth(ORBIT_TIME - 5, ORBIT_TIME, time));
@@ -85,7 +138,8 @@ export function sampleFlight(input) {
   const focus = smooth(IGNITION_TIME, IGNITION_TIME + 4, time) * (1 - smooth(LIFTOFF_TIME, LIFTOFF_TIME + 4, time));
   return {
     time, phase: stage.key, space, lunar, landed, transfer, moonRelative,
-    complete: time === DURATION,
+    complete:false, moonHold:time===MOON_HOLD, returning:false, heat:0,
+    dusk:smooth(76,118,time), lanterns:smooth(71.9,75,time),
     haze: 1 - smooth(LIFTOFF_TIME, LIFTOFF_TIME + 18, time),
     padClearance,
     airPressure: smooth(IGNITION_TIME, IGNITION_TIME + 1, time) * (1 - smooth(LIFTOFF_TIME, LIFTOFF_TIME + 5, time)),
@@ -105,7 +159,7 @@ export function sampleFlight(input) {
       + smooth(DESCENT_TIME, DESCENT_TIME + 3, time)),
     gear: smooth(DESCENT_TIME, DESCENT_TIME + 3.5, time),
     dust: smooth(66, 71.5, time) * (1 - smooth(72, 75, time)),
-    ending: smooth(DURATION - 3, DURATION, time),
+    ending: smooth(MOON_HOLD - 3, MOON_HOLD, time),
   };
 }
 
@@ -130,15 +184,27 @@ export function formatMissionTime(time) {
 export class MissionClock {
   time = 0;
   playing = false;
-  play() { if (this.time >= DURATION) this.time = 0; this.playing = true; }
-  pause() { this.playing = false; }
-  seek(value) {
-    this.time = clamp(Number.isFinite(value) ? value : 0, 0, DURATION);
-    if (this.time === DURATION) this.playing = false;
+  // The outgoing endpoint and the return ignition share one timestamp.
+  // Only an explicit return action can change legs at that instant.
+  returning = false;
+  frame() { return sampleFlight(this.time,this.returning); }
+  play() {
+    if (this.time >= DURATION) this.seek(0);
+    if (this.time === MOON_HOLD) this.returning = true;
+    this.playing = true;
   }
-  reset() { this.time = 0; this.playing = true; }
+  pause() { this.playing = false; }
+  seek(value, returnLeg=false) {
+    this.time = clamp(Number.isFinite(value) ? value : 0, 0, DURATION);
+    this.returning = this.time > MOON_HOLD || (this.time === MOON_HOLD && returnLeg);
+    if ((this.time === MOON_HOLD && !this.returning) || this.time === DURATION) this.playing = false;
+  }
+  reset() { this.seek(0); this.playing = true; }
   tick(delta, hidden = false) {
-    if (this.playing && !hidden && Number.isFinite(delta) && delta > 0) this.seek(this.time + delta);
-    return sampleFlight(this.time);
+    if (this.playing && !hidden && Number.isFinite(delta) && delta > 0) {
+      const end=this.returning ? DURATION : MOON_HOLD;
+      this.seek(Math.min(end,this.time+delta),this.returning);
+    }
+    return this.frame();
   }
 }

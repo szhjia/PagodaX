@@ -111,8 +111,8 @@ test('推进剂、九机和飞行预测实时联动，可回拨，减少动态�
   await tabs.nth(1).click();
   await expect(page.locator('#propellant-remaining')).toHaveText('100.0%');
   await page.evaluate(()=>window.__PAGODAX__.seek(12));
-  await expect(page.locator('#propellant-remaining')).toHaveText('88.4%');
-  await expect(page.locator('#propellant-used')).toHaveText('11.6%');
+  await expect(page.locator('#propellant-remaining')).toHaveText('91.8%');
+  await expect(page.locator('#propellant-used')).toHaveText('8.2%');
   const early=Number(await page.locator('.propellant-gauge').getAttribute('aria-valuenow'));
   await page.evaluate(()=>window.__PAGODAX__.seek(36));
   expect(Number(await page.locator('.propellant-gauge').getAttribute('aria-valuenow'))).toBeLessThan(early);
@@ -236,7 +236,7 @@ test('能见度指示条随天气平滑变色并增长，回拨、语言切换�
   await expect(bar).toHaveCSS('background-color','rgb(255, 126, 0)');
   await page.locator('#language').click();
   await expect(bar).toHaveCSS('background-color','rgb(255, 126, 0)');
-  await page.evaluate(()=>window.__PAGODAX__.seek(78));
+  await page.evaluate(()=>window.__PAGODAX__.seek(126));
   await page.locator('#play').click();
   await expect(bar).toHaveCSS('background-color','rgb(75, 25, 63)');
   await page.evaluate(()=>window.__PAGODAX__.pause());
@@ -276,6 +276,10 @@ test('空间图从地面出发动态绘制已飞航迹，显示当前高度，�
   await expect(page.locator('#moon-route')).toHaveAttribute('visibility','visible');
   await expect(point).toHaveAttribute('cx','102');
   await expect(page.locator('#insertion-countdown')).toHaveText('00:00');
+  await page.locator('#play').click();
+  expect(Number(await point.getAttribute('cx'))).toBe(102);
+  await page.evaluate(()=>window.__PAGODAX__.seek(126));
+  await expect(point).toHaveAttribute('cx','16');
   await page.locator('#play').click();
   expect(Number(await point.getAttribute('cx'))).toBe(start);
   await page.evaluate(()=>window.__PAGODAX__.pause());

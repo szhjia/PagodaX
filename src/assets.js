@@ -1,3 +1,4 @@
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 import { assetUrl } from './asset-url.js';
 
@@ -11,18 +12,27 @@ function loadImage(name) {
   });
 }
 
+async function loadPad() {
+  const response=await fetch(assetUrl('launchpad.glb'),{signal:AbortSignal.timeout(15000)});
+  if(!response.ok) throw new Error('无法加载发射场模型');
+  return new GLTFLoader().parseAsync(await response.arrayBuffer(),'');
+}
+
 const names=['changan','courts','river','paper','earth','night','moon'];
-export const LOAD_STEPS = names.length + 1;
+export const LOAD_STEPS = names.length + 2;
 
 export async function loadAssets(onProgress=()=>{}) {
   let completed=0;
-  const images=await Promise.all(names.map(name=>loadImage(name).finally(()=>onProgress(++completed))));
-  return Object.fromEntries(names.map((name,i)=>{
+  const tasks=names.map(loadImage);
+  tasks.push(loadPad());
+  const images=await Promise.all(tasks.map(task=>task.finally(()=>onProgress(++completed))));
+  const pad=images.pop().scene;
+  return {pad,...Object.fromEntries(names.map((name,i)=>{
     const map=new THREE.Texture(images[i]);
     if(name==='paper') map.wrapS=map.wrapT=THREE.RepeatWrapping;
     else map.colorSpace=THREE.SRGBColorSpace;
     if(['earth','night','moon'].includes(name)) map.wrapS=THREE.RepeatWrapping;
     map.needsUpdate=true;
     return [name,map];
-  }));
+  }))};
 }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101112" />
-    <meta name="description" data-i18n-content="page.description" content="PagodaX: an ink-wash journey from Chang’an to the Moon." />
+    <meta name="description" data-i18n-content="page.description" content="PagodaX: an ink-wash journey from Chang’an to the Moon and back." />
     <title data-i18n="page.title">PagodaX</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
@@ -12,14 +12,14 @@
     <div class="preloader" id="preloader" role="status" aria-live="polite">
       <div class="preloader-content">
         <span class="preloader-code">PX–01</span>
-        <div class="preloader-brand" aria-label="PagodaX">Pagoda<span>X</span><i></i></div>
+        <div class="preloader-brand" aria-label="PagodaX">Pagoda<span>X</span></div>
         <p data-i18n="loading.caption">PREPARING LAUNCH SITE</p>
-        <div class="preloader-track" id="loading-progress" role="progressbar" aria-label="Preparing launch site" data-i18n-aria-label="loading.label" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0"><i></i></div>
-        <div class="preloader-detail"><span id="loading-step" data-i18n="loading.images">Loading imagery</span><span id="loading-count">00 / 08</span></div>
+        <div class="preloader-track" id="loading-progress" role="progressbar" aria-label="Preparing launch site" data-i18n-aria-label="loading.label" aria-valuemin="0" aria-valuemax="9" aria-valuenow="0"><i></i></div>
+        <div class="preloader-detail"><span id="loading-step" data-i18n="loading.images">Loading imagery</span><span id="loading-count">00 / 09</span></div>
       </div>
     </div>
     <header class="site-header">
-      <a href="#" class="wordmark" aria-label="PagodaX home" data-i18n-aria-label="nav.home">Pagoda<span class="brand-x">X</span><i></i></a>
+      <a href="#" class="wordmark" aria-label="PagodaX home" data-i18n-aria-label="nav.home">Pagoda<span class="brand-x">X</span></a>
       <div class="program-name"><span class="tiny-cross" aria-hidden="true">+</span><span data-i18n="mission.eyebrow">EXPERIMENTAL FLIGHT / MISSION PX–01</span></div>
       <nav class="header-actions" aria-label="Page controls" data-i18n-aria-label="nav.controls">
         <button id="language" class="language-button" type="button" aria-label="Switch to Chinese" title="Switch to Chinese" data-i18n-aria-label="nav.switchLanguage" data-i18n-title="nav.switchLanguage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1m14 20-5-11-5 11m2-4h6"/></svg><span data-i18n="nav.currentLanguage">English</span></button>
@@ -33,11 +33,14 @@
         <div class="stage" id="stage" data-ready="false" data-can-pan="false" tabindex="0" aria-label="Main camera" data-i18n-aria-label="camera.interaction">
           <img draggable="false" class="fallback-scroll" src="/assets/scroll.webp" alt="The Giant Wild Goose Pagoda in an ink landscape" data-i18n-alt="scene.scroll" />
           <div class="image-shade"></div>
-          <div class="camera-top"><span><i class="status-dot"></i> <span id="camera-id" class="camera-id" lang="en">CAM 01</span> <b id="camera-mode" data-i18n="scene.cameraMode">Earth · Xi’an · Giant Wild Goose Pagoda Launch Site</b></span><div class="atmosphere-meter"><span id="conditions" data-i18n="weather.conditions">WEATHER</span><strong id="visibility-label" data-i18n="weather.hazy">HAZY</strong><div><i id="visibility-bar"></i></div></div></div>
+          <div class="camera-top"><span><i class="status-dot"></i> <button type="button" id="cam-menu" aria-controls="angles" aria-expanded="false" disabled><span id="camera-id" class="camera-id" lang="en">CAM 01</span><span aria-hidden="true">⌄</span></button> <b id="camera-mode" data-i18n="scene.cameraMode">Earth · Xi’an · Giant Wild Goose Pagoda Launch Site</b></span><div class="atmosphere-meter"><span id="conditions" data-i18n="weather.conditions">WEATHER</span><strong id="visibility-label" data-i18n="weather.hazy">HAZY</strong><div><i id="visibility-bar"></i></div></div></div>
           <div class="frame-corner corner-tl"></div><div class="frame-corner corner-tr"></div>
           <div class="frame-corner corner-bl"></div><div class="frame-corner corner-br"></div>
 
 
+          <div id="angles" hidden></div>
+          <button id="site-pin" hidden><i></i><span></span></button>
+          <button id="locate" hidden></button>
           <div class="camera-crosshair" aria-hidden="true"></div>
           <div class="target-marker" id="target-marker" aria-hidden="true"><i></i><span>PX–01<br /><span data-i18n="scene.signal">SIGNAL ACQUIRED</span></span></div>
           <div class="stage-message" id="stage-message" role="status"><span class="loading-orbit"></span><p data-i18n="scene.loading">Preparing flight</p></div>
@@ -111,7 +114,7 @@
         </div>
 
         <div class="playback">
-          <div class="timeline-track"><output id="preview-time" aria-hidden="true" hidden></output><input id="progress" type="range" min="0" max="78" step="0.01" value="0" aria-label="Mission progress" data-i18n-aria-label="timeline.label" disabled /><div class="phase-ticks" id="phase-ticks"></div></div>
+          <div class="timeline-track"><button id="leg" hidden></button><output id="preview-time" aria-hidden="true" hidden></output><input id="progress" type="range" min="0" max="78" step="0.01" value="0" aria-label="Mission progress" data-i18n-aria-label="timeline.label" disabled /><div class="phase-ticks" id="phase-ticks"></div></div>
           <div class="controls-row">
             <div class="transport"><button class="play-button" id="play" type="button" lang="en" disabled aria-label="Launch" aria-pressed="false" aria-busy="false" data-latched="false"><span class="launch-face">LAUNCH</span></button><button id="hold" type="button" class="icon-button" hidden>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12M13 4v12" stroke-width="3"/></svg>
@@ -120,8 +123,9 @@
             <div class="utilities">
 <div class="zoom-control" role="group" aria-label="Camera zoom" data-i18n-aria-label="zoom.label" data-mode="auto"><button id="zoom-auto" type="button" aria-pressed="true" title="Follow the flight camera" data-i18n-title="zoom.autoTitle" disabled data-i18n="zoom.auto">AUTO</button><input id="zoom" type="range" min="1" max="5" step="0.01" value="1" aria-label="Camera zoom" data-i18n-aria-label="zoom.label" disabled /><output id="zoom-value" for="zoom">1.00×</output></div>
               <button class="icon-button" id="photo" type="button" aria-label="Save camera frame" title="Save camera frame" data-i18n-title="control.photo" data-i18n-aria-label="control.photo" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h3L8 3h4l2 2.5h3q1.5 0 1.5 1.5v8q0 1.5-1.5 1.5H3q-1.5 0-1.5-1.5V7q0-1.5 1.5-1.5Z"/><circle cx="10" cy="11" r="3.5"/></svg></button>
-              <button class="icon-button" id="music" type="button" aria-label="Turn off music" aria-pressed="true" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15V5l10-2v10M7 8l10-2"/><ellipse cx="4.6" cy="15.5" rx="2.4" ry="1.9"/><ellipse cx="14.6" cy="13.5" rx="2.4" ry="1.9"/><path class="music-off" d="M2 2l16 16"/></svg></button>
-              <button class="icon-button" id="sound" aria-label="Mute sound" data-i18n-aria-label="control.soundOff" title="Mute sound" data-i18n-title="control.soundOff" aria-pressed="true" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m9 4-4 4H2v4h3l4 4V4Z"/><path class="sound-muted" d="m13 8 5 5m0-5-5 5"/><path class="sound-waves" d="M12 7a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg></button><span class="utility-divider"></span><button class="icon-button" id="fullscreen" aria-label="View fullscreen" data-i18n-aria-label="control.fullscreen" title="View fullscreen" data-i18n-title="control.fullscreen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4" /></svg></button></div>
+              <button class="icon-button" id="postcard" disabled data-i18n-title="control.postcard" data-i18n-aria-label="control.postcard"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="3.5" width="17" height="13" rx="2"/><path d="M2 13l4-4 4 4 2-2 5 5M12 6h4v3h-4z"/><circle cx="7" cy="7" r=".9"/></svg></button>
+              <button class="icon-button" id="music" type="button" aria-label="Mute sound" aria-pressed="true" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15V5l10-2v10M7 8l10-2"/><ellipse cx="4.6" cy="15.5" rx="2.4" ry="1.9"/><ellipse cx="14.6" cy="13.5" rx="2.4" ry="1.9"/><path class="music-off" d="M2 2l16 16"/></svg></button>
+              <span class="utility-divider"></span><button class="icon-button" id="fullscreen" aria-label="View fullscreen" data-i18n-aria-label="control.fullscreen" title="View fullscreen" data-i18n-title="control.fullscreen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4" /></svg></button></div>
           </div>
         </div>
       </section>

@@ -7,8 +7,7 @@ function preference(name) {
 }
 
 export class FlightAudio {
-  enabled = preference('sound');
-  music = preference('music');
+  enabled = preference('sound') && preference('music');
   context = null;
   scoreUnavailable = false;
 
@@ -43,7 +42,7 @@ export class FlightAudio {
       }
       await this.context.resume();
     } catch (error) { this.enabled = false; throw error; }
-    if (this.music && !this.rendering) {
+    if (!this.rendering) {
       // Render once, then seek the resulting stereo buffer just like a film score.
       this.rendering = renderScore().then(buffer => { this.score=buffer; })
         .catch(() => { this.scoreUnavailable=true; });
@@ -52,11 +51,13 @@ export class FlightAudio {
     return this.enabled;
   }
 
-  async toggle(name, playing) {
-    const field = name === 'music' ? 'music' : 'enabled';
-    this[field] = !this[field];
-    try { localStorage.setItem('pagodax.'+name,this[field]?'on':'off'); } catch { /* Private mode */ }
-    if (this[field] && playing) await this.start();
+  async toggle(playing) {
+    this.enabled=!this.enabled;
+    try {
+      localStorage.setItem('pagodax.music',this.enabled?'on':'off');
+      localStorage.removeItem('pagodax.sound');
+    } catch { /* Storage is optional. */ }
+    if(this.enabled && playing) await this.start();
   }
 
   stopScore() {
@@ -74,7 +75,7 @@ export class FlightAudio {
     this.master.gain.setTargetAtTime(active ? 1 : 0, now, .019);
     const countdownBeep = frame.time < IGNITION_TIME && frame.time % 1 < .09 ? .06 : 0;
     this.engine.gain.setTargetAtTime(frame.flame * .25 + countdownBeep, now, .04);
-    if (!active || !this.music || !this.score) return this.stopScore();
+    if (!active || !this.score) return this.stopScore();
     if (this.source && Math.abs(now - this.origin - frame.time) < .1) return;
     this.stopScore();
     this.source = ctx.createBufferSource();

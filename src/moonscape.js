@@ -53,7 +53,7 @@ function terrain(assets, random) {
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   geometry.computeVertexNormals();
   const ground = new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({
-    vertexColors:true, roughness:1, map:assets.paper, bumpMap:assets.paper, bumpScale:1.4,
+    vertexColors:true, roughness:1, map:assets.paper, bumpMap:assets.paper, bumpScale:2.45,
   }));
   ground.receiveShadow = true;
   ground.material.transparent=true;
@@ -93,7 +93,7 @@ function createDust(random) {
       uniform float time, density;
       varying float alpha;
       void main() {
-        float age=time-66.-position.x*6.;
+        float age=time-position.x*6.;
         float t=clamp(age,0.,2.8);
         float a=position.y*6.2831853;
         float r=46.+t*(72.+position.z*104.);
@@ -132,7 +132,7 @@ export function createMoonscape(assets, anchor) {
     ground.material.opacity=frame.surfaceDetail;
     rocks.material.opacity=frame.surfaceDetail;
     dust.visible=frame.dust>0;
-    dust.material.uniforms.time.value=frame.time;
+    dust.material.uniforms.time.value=frame.returning?(frame.time-78)*1.6:frame.time-66;
     dust.material.uniforms.density.value=frame.dust;
     light.intensity=frame.flame*(1-smooth(0,300,frame.lift))*29000;
   }
@@ -149,10 +149,16 @@ export function landingGear() {
   const legs=[];
   for(const x of [-1,1]) for(const z of [-1,1]) {
     const sole=new THREE.Mesh(pad,dark);
+    const hub=new THREE.Mesh(new THREE.CylinderGeometry(6,10,5,12),bright);
+    hub.position.y=5;
+    sole.add(hub);
     group.add(sole);
     const rods=[];
     for(const [u,v,y] of [[70,70,-6],[32,65,-32],[65,32,-32]]) {
       const rod=new THREE.Mesh(pole,y===-6?bright:dark);
+      const cuff=new THREE.Mesh(new THREE.CylinderGeometry(1.35,1.35,.32,8),y===-6?dark:bright);
+      cuff.position.y=.13;
+      rod.add(cuff);
       group.add(rod);
       rods.push({rod, hinge:new THREE.Vector3(u*x,y,v*z)});
     }

@@ -10,7 +10,7 @@ test('4K及缩放后的最大化桌面整页适配视口，播放前后没有纵
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     for(const locale of ['en','zh-CN']) {
       if(await page.locator('html').getAttribute('lang')!==locale) await page.locator('#language').click();
-      for(const time of [0,12,21,24,42,48,58.5,62,78]) {
+      for(const time of [0,12,21,24,42,48,58.5,62,78,96,110,120,126]) {
         await page.evaluate(t=>window.__PAGODAX__.seek(t),time);
         const layout=await page.evaluate(()=>({viewport:{width:innerWidth,height:innerHeight},scroll:{width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight},parts:[...document.querySelectorAll('.site-header,#stage,.telemetry,.playback,.bottom-signoff')].map(el=>{const r=el.getBoundingClientRect();return {part:el.id||el.className,x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};})}));
         expect(layout.scroll.height,JSON.stringify({viewport,locale,time,layout})).toBeLessThanOrEqual(layout.viewport.height);
@@ -27,7 +27,7 @@ test('4K及缩放后的最大化桌面整页适配视口，播放前后没有纵
         expect(stage.height).toBeGreaterThan(250);
         expect((stage.right-stage.x)/stage.height).toBeCloseTo(1.95,2);
         await expect(page.locator('#play')).toBeInViewport();
-        await expect(page.locator('#sound')).toBeInViewport();
+        await expect(page.locator('#music')).toBeInViewport();
         await expect(page.locator('#zoom')).toBeInViewport();
         await expect(page.locator('#fullscreen')).toBeInViewport();
         expect((await page.locator('#flight-instrument').boundingBox()).height).toBe(66);

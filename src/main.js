@@ -1,6 +1,9 @@
 import './style.css';
+import './phone.css';
+import {enableLandscape,localRect,localPoint} from './phone.js';
+import { visits } from './visits.js';
 import { t, getLocale, setLocale, applyTranslations } from './i18n.js';
-import { DURATION, LIFTOFF_TIME, TRACKING_END, TRACKING_DURATION, ORBIT_TIME, DESCENT_TIME, PHASES, MissionClock, sampleFlight, formatMissionTime, formatDuration, formatTelemetry } from './flight.js';
+import { DURATION, MOON_HOLD, RETURN_PHASES, LIFTOFF_TIME, TRACKING_END, TRACKING_DURATION, ORBIT_TIME, DESCENT_TIME, PHASES, MissionClock, sampleFlight, formatMissionTime, formatDuration, formatTelemetry } from './flight.js';
 import { createFlightRenderer } from './renderer.js';
 import { LOAD_STEPS } from './assets.js';
 import { FlightAudio } from './audio.js';
@@ -9,24 +12,29 @@ import { cameraDeck } from './camera-deck.js';
 import { sampleForecast, formatInsertion, orbitPath, orbitPoint, transferPoint, flownTransferPath, moonRoute } from './forecast.js';
 import { visibilityColor } from './weather.js';
 const $ = (id) => document.getElementById(id);
+const disposeLandscape=enableLandscape();
 const clock = new MissionClock();
 const cameraControl = new CameraControl();
 const audio = new FlightAudio();
 const stage = $('stage');
+const touchInput = matchMedia('(pointer: coarse)');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const message = $('stage-message');
 const progress = $('progress');
-progress.max=String(DURATION);
-for(const {start,tick} of PHASES) {
+let unlocked=false;
+const allStages=[...PHASES,...RETURN_PHASES];
+for(const {start,tick} of allStages) {
   const button=document.createElement('button');
   button.dataset.time=start;
+  button.hidden=start>=MOON_HOLD;
   button.dataset.i18n='tick.'+tick;
   button.title=formatDuration(start);
   $('phase-ticks').append(button);
 }
 const deck=cameraDeck($('camera-bank'),cameraControl,redrawCamera);
-const flightControls=[$('play'), $('sound'), $('music'), $('photo'), $('zoom'), $('zoom-auto'), progress,
-  ...document.querySelectorAll('.phase-ticks button,.camera-bank button')];
+const journal=visits(deck,resetView,notify);
+const flightControls=[$('play'), $('cam-menu'), $('postcard'), $('leg'), $('music'), $('photo'), $('zoom'), $('zoom-auto'), progress,
+  ...document.querySelectorAll('.phase-ticks button,.camera-bank button,#angles button')];
 const loadingShownAt = new Promise(resolve => requestAnimationFrame(() => resolve(performance.now())));
 const loadingSurfaces = [...document.querySelectorAll('.site-header, main, .bottom-signoff')];
 loadingSurfaces.forEach(element => { element.inert = true; });
@@ -37,7 +45,7 @@ const beijingTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai'
 const beijingDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'});
 const profileSamples=Array.from({length:DURATION+1},(_,time)=>({time,altitude:sampleFlight(time).altitude}));
 const maxAltitude=Math.max(...profileSamples.map(sample=>sample.altitude));
-let lastProfileTime;
+let lastProfileTime,lastProfileLeg;
 $('orbit-far').setAttribute('d',orbitPath(false));
 $('orbit-near').setAttribute('d',orbitPath(true));
 const insertion=orbitPoint(.5);
@@ -51,7 +59,7 @@ let frames = 0, frameSeconds = 0, fps = 0;
 let lastPlaying;
 
 function text(id, value) { const el = $(id); if (el.textContent !== value) el.textContent = value; }
-function updateTime(frame = sampleFlight(clock.time)) {
+function updateTime(frame = clock.frame()) {
   const now=new Date();
   const parts=Object.fromEntries(beijingDate.formatToParts(now).map(part=>[part.type,part.value]));
   text('mission-date',parts.year+'.'+parts.month+'.'+parts.day);
@@ -73,11 +81,20 @@ const wallClockTimer = setInterval(() => { if (!launched || !available) updateTi
 function placeMarker(marker) {
   if (!marker) return;
   updateCameraControls(marker.camera);
+  journal.update(stage.dataset.feed,marker.pin);
   const target = $('target-marker');
   target.style.left = `${marker.x - marker.width / 2 - 5}px`;
   target.style.top = `${marker.y - marker.height / 2 - 5}px`;
   target.style.width = `${marker.width + 10}px`;
   target.style.height = `${marker.height + 10}px`;
+  if(target.style.opacity==='1'){
+    const sideSpace=marker.viewWidth-marker.x-marker.width/2;
+    const tagWidth=marker.viewWidth<410?100:164;
+    const leftSpace=marker.x-marker.width/2;
+    target.dataset.flip=String(sideSpace<tagWidth && leftSpace>sideSpace);
+    const offset=Math.max(0,Math.min(68,marker.viewHeight*.24)-marker.y+marker.height/2+5);
+    target.style.setProperty('--label-y',offset+'px');
+  }
 }
 function updateCameraControls(pose) {
   if (!pose) return;
@@ -87,7 +104,7 @@ function updateCameraControls(pose) {
   text('zoom-value',value+'×');
   $('zoom-auto').setAttribute('aria-pressed',String(pose.mode==='auto'));
   document.querySelector('.zoom-control').dataset.mode=pose.mode;
-  stage.dataset.canPan=String(available && pose.zoom>1.001);
+  stage.dataset.canPan=String(available && (stage.dataset.feed==='pad'||cameraControl.orbit||pose.zoom>1.001));
 }
 
 function update(frame) {
@@ -96,10 +113,17 @@ function update(frame) {
   stage.dataset.feed=feed;
   const marker = flight?.render(frame,shot);
   text('phase-label', launched ? t('phase.' + frame.phase) : t('phase.STANDBY'));
-  text('scene-caption', launched ? t('caption.' + frame.phase) : t('scene.standby'));
+  stage.setAttribute('aria-label',t(cameraControl.orbit?'scene.orbitHelp':'camera.interaction'));
+  const onMoon=shot.selection==='lunar'||shot.selection==='overhead';
+  const globe=feed==='moon'||feed==='earth';
+  let caption=launched?'caption.'+frame.phase:'scene.standby';
+  if(cameraControl.orbit) caption=touchInput.matches?'scene.touchHint':'scene.orbitHint';
+  else if(onMoon&&!frame.lunar) caption=frame.returning?'scene.moonGone':'scene.moonWaiting';
+  else if(feed==='ground'&&frame.space) caption='scene.emptyPad';
+  text('scene-caption',t(caption));
   updateTime(frame);
   updateInstrumentRotation(frame);
-  const route=frame.space ? moonRoute(frame) : null;
+  const route=frame.space||frame.returning ? moonRoute(frame) : null;
   updateProfile(frame,route);
   const telemetry=formatTelemetry(frame);
   document.querySelector('.telemetry').dataset.longDistance=String(telemetry.distanceUnit==='unit.km');
@@ -109,8 +133,14 @@ function update(frame) {
   text('velocity',telemetry.speed);
   text('velocity-unit',t(telemetry.speedUnit));
   text('elapsed',formatDuration(frame.time));
+  if(frame.returning) unlocked=true;
+  const returnTrack=frame.returning;
+  $('leg').hidden=!unlocked;
+  text('leg',t(returnTrack?'control.outbound':'control.return'));
+  progress.min=returnTrack?MOON_HOLD:0;
+  progress.max=returnTrack?DURATION:MOON_HOLD;
   progress.value = frame.time;
-  progress.style.setProperty('--progress', `${frame.time / DURATION * 100}%`);
+  progress.style.setProperty('--progress', `${(frame.time-progress.min) / (progress.max-progress.min) * 100}%`);
   progress.setAttribute('aria-valuetext', t('timeline.value', { phase: t('phase.' + frame.phase), time: frame.time.toFixed(1) }));
   text('tracking-status', t(frame.time < LIFTOFF_TIME ? 'tracking.pad' : frame.time < TRACKING_END ? 'tracking.ascent' : 'tracking.complete'));
   text('tracking-time', t('tracking.time', {seconds: frame.flightSeconds.toFixed(1).padStart(4, '0')}));
@@ -120,25 +150,34 @@ function update(frame) {
   $('trajectory-dot').setAttribute('cx', String(10 + trackProgress * 75));
   $('trajectory-dot').setAttribute('cy', String(40 - trackProgress ** 2 * 36));
   const weather=frame.haze > .85 ? 'weather.hazy' : frame.haze > .05 ? 'weather.clearing' : 'weather.clear';
-  text('conditions',t(frame.landed ? 'scene.status' : frame.space ? 'scene.destination' : 'weather.conditions'));
-  text('visibility-label',t(frame.landed ? 'scene.contact' : frame.space ? 'scene.moon' : weather));
-  $('visibility-bar').style.width = `${route ? route.x/102*100 : Math.max(5, (1 - frame.haze) * 100)}%`;
-  $('visibility-bar').style.backgroundColor=frame.space?'var(--accent)':visibilityColor(frame.haze);
+  const destination=route||onMoon||globe;
+  text('conditions',t(frame.landed ? 'scene.status' : destination ? 'scene.destination' : 'weather.conditions'));
+  text('visibility-label',t(frame.landed ? 'scene.contact' : frame.returning?'scene.earthTarget':destination?'scene.moon':weather));
+  const travel=route ? (frame.returning?102-route.x:route.x-16)/86 : 0;
+  $('visibility-bar').style.width = (destination ? travel*100 : Math.max(5, (1-frame.haze)*100))+'%';
+  $('visibility-bar').style.backgroundColor=destination?'var(--accent)':visibilityColor(frame.haze);
   const target = $('target-marker');
-  target.style.opacity = launched && frame.time < LIFTOFF_TIME ? .8 : 0;
+  target.style.opacity = feed==='ground' && launched && frame.time < LIFTOFF_TIME ? 1 : 0;
   placeMarker(marker);
-  $('end-card').style.opacity = feed==='lunar' && marker?.camera.mode==='auto'?frame.ending:0;
+  document.querySelector('.end-tagline').textContent=t(frame.returning?'scene.home':'scene.tagline');
+  const finale=shot.selection==='director' && (feed==='lunar'||feed==='pad');
+  $('end-card').style.opacity = finale && marker?.camera.mode==='auto'?frame.ending:0;
   $('end-card').setAttribute('aria-hidden',String($('end-card').style.opacity==='0'));
   stage.dataset.phase = launched ? frame.phase : 'STANDBY';
   stage.dataset.time = frame.time.toFixed(3);
-  const currentStage = launched ? PHASES.findLastIndex((item) => frame.time >= item.start) : -1;
-  document.querySelectorAll('.phase-ticks button').forEach((button, i) => { button.classList.toggle('active', i === currentStage); if (i === currentStage) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current'); });
+  const currentStage = launched ? allStages.findLastIndex((item) => frame.time >= item.start && (item.start>=MOON_HOLD)===returnTrack) : -1;
+  document.querySelectorAll('.phase-ticks button').forEach((button, i) => { button.hidden=(allStages[i].start>=MOON_HOLD)!==returnTrack; button.classList.toggle('active', i === currentStage); if (i === currentStage) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current'); });
   updateTransport(frame);
   audio.update(frame, clock.playing);
 }
 
 function engineState(frame) {
   if (frame.landed) return 'complete';
+  if(frame.returning){
+    if(frame.time<81) return 'ignition';
+    if(frame.flame<=.01)return 'coast';
+    return frame.time>=109?'brake':'nominal';
+  }
   if (frame.space) {
     if (frame.flame <= .01) return 'coast';
     return frame.time >= DESCENT_TIME - 1 ? 'brake' : 'nominal';
@@ -149,16 +188,17 @@ function engineState(frame) {
 }
 
 function updateProfile(frame,route) {
-  const forecast=sampleForecast(frame.time);
+  const forecast=sampleForecast(frame.time,frame.returning);
   const altitude=(forecast.altitude/1000).toFixed(frame.altitude>1000000?0:2);
-  text('forecast-eta',t(frame.landed?'forecast.landed':frame.space?'forecast.landing':'forecast.insertion'));
-  text('forecast-target',t(frame.space?'forecast.site':'forecast.target'));
-  text('orbit-altitudes',frame.space?t('forecast.moon'):'320 × 340 '+t('unit.km'));
-  text('orbit-elements',frame.space?t('forecast.sea'):t('forecast.elements',{inclination:forecast.inclinationDeg,period:forecast.periodMinutes.toFixed(1)}));
-  text('orbit-current-height',(frame.space?'':'↑ ')+t('forecast.height',{altitude}));
-  document.querySelector('.orbit-chart').setAttribute('aria-label',t(frame.space?'forecast.route':'forecast.current',{altitude,eta:formatInsertion(forecast.remaining),body:t(frame.moonRelative?'forecast.moon':'forecast.home')}));
+  text('forecast-eta',t(frame.landed?'forecast.landed':route?'forecast.landing':'forecast.insertion'));
+  text('forecast-target',t(route?'forecast.site':'forecast.target'));
+  text('orbit-altitudes',frame.returning?t('forecast.earth'):route?t('forecast.moon'):'320 × 340 '+t('unit.km'));
+  text('orbit-elements',frame.returning?t('forecast.changan'):route?t('forecast.sea'):t('forecast.elements',{inclination:forecast.inclinationDeg,period:forecast.periodMinutes.toFixed(1)}));
+  text('orbit-current-height',(route?'':'↑ ')+t('forecast.height',{altitude}));
+  document.querySelector('.orbit-chart').setAttribute('aria-label',t(frame.returning?'forecast.homeward':route?'forecast.route':'forecast.current',{altitude,eta:formatInsertion(forecast.remaining),body:t(frame.moonRelative?'forecast.moon':'forecast.home')}));
   text('engine-state',t('engine.'+engineState(frame)));
-  if (lastProfileTime===frame.time) return;
+  if (lastProfileTime===frame.time && lastProfileLeg===frame.returning) return;
+  lastProfileLeg=frame.returning;
   lastProfileTime=frame.time;
   const point=sample=>[(1+sample.time/DURATION*258).toFixed(1),(33-Math.log1p(sample.altitude)/Math.log1p(maxAltitude)*29).toFixed(1)];
   const samples=profileSamples.filter(sample=>sample.time<frame.time);
@@ -174,8 +214,8 @@ function updateProfile(frame,route) {
   $('engine-array').style.setProperty('--engine-power',frame.flame);
   text('engine-count',(frame.flame>.01?'09':'00')+' / 09');
   text('insertion-countdown',formatInsertion(forecast.remaining));
-  for (const id of ['earth-orbit','orbit-pad']) $(id).setAttribute('visibility',frame.space?'hidden':'visible');
-  $('moon-route').setAttribute('visibility',frame.space?'visible':'hidden');
+  for (const id of ['earth-orbit','orbit-pad']) $(id).setAttribute('visibility',route?'hidden':'visible');
+  $('moon-route').setAttribute('visibility',route?'visible':'hidden');
   const craft=route??transferPoint(forecast.ascentProgress);
   $('orbit-flown').setAttribute('d',craft.path??flownTransferPath(forecast.ascentProgress));
   $('orbit-halo').setAttribute('cx',craft.x);$('orbit-halo').setAttribute('cy',craft.y);
@@ -195,7 +235,7 @@ function updateInstrumentRotation(frame) {
   const step=frame.time<LIFTOFF_TIME?-1:Math.floor((frame.time-LIFTOFF_TIME)/3);
   if(step===lastInstrumentStep) return;
   lastInstrumentStep=step;
-  selectInstrument(frame.complete?instrumentTabs.length-1:step<0?0:step%instrumentTabs.length);
+  selectInstrument(frame.complete||frame.moonHold?instrumentTabs.length-1:step<0?0:step%instrumentTabs.length);
 }
 instrumentTabs.forEach((tab,index)=>{
   tab.addEventListener('click',()=>selectInstrument(index));
@@ -207,10 +247,14 @@ instrumentTabs.forEach((tab,index)=>{
 });
 
 function updateTransport(frame) {
-  if (frame.complete) launchLatched = false;
-  const started = clock.playing || (frame.time > 0 && !frame.complete);
-  const controlState = [clock.playing,launchLatched,started,available,getLocale()].join('-');
+  const waiting=frame.moonHold&&!clock.playing;
+  if (frame.complete||waiting) launchLatched = false;
+  const name=frame.complete?'Replay':frame.moonHold||frame.returning?'Return':'Launch';
+  const started = clock.playing || (frame.time > 0 && !frame.complete && !waiting);
+  const controlState = [name,clock.playing,launchLatched,started,available,getLocale()].join('-');
   if (lastPlaying !== controlState) {
+    $('play').setAttribute('aria-label',name);
+    $('play').querySelector('.launch-face').textContent=name.toUpperCase();
     const hold = $('hold');
     hold.hidden = !available || !started;
     hold.title = t(clock.playing ? 'control.pause' : 'control.resume');
@@ -239,33 +283,46 @@ function loop(now) {
   if (clock.playing) raf = requestAnimationFrame(loop);
 }
 function wake() { if (available && !raf && !document.hidden) { previous = 0; raf = requestAnimationFrame(loop); } }
-function pause() { clock.pause(); cancelAnimationFrame(raf); raf = 0; if (available) update(sampleFlight(clock.time)); }
+function pause() { clock.pause(); cancelAnimationFrame(raf); raf = 0; if (available) update(clock.frame()); }
 function play() {
   if (!available) return;
-  if(clock.time>=DURATION) deck.direct();
+  if(clock.time>=DURATION) { deck.direct(); unlocked=false; }
   message.hidden = true; launched = true; launchLatched = true; clock.play();
   // Initialize/resume audio inside the launch gesture to respect browser autoplay policy.
   audio.start().then(() => {
     soundUnavailable = false;
     updateUtilityLabels();
-    audio.update(sampleFlight(clock.time), clock.playing);
+    audio.update(clock.frame(), clock.playing);
   }).catch(() => { soundUnavailable = true; updateUtilityLabels(); });
-  update(sampleFlight(clock.time)); wake();
+  update(clock.frame()); wake();
 }
-function seek(time) { if (!available) return; previous=0; clock.seek(Number(time)); launched = clock.time > 0 || clock.playing; message.hidden = true; update(sampleFlight(clock.time)); if (!clock.playing) { cancelAnimationFrame(raf); raf = 0; } }
+function seek(time,returnLeg=false) {
+  if (!available) return;
+  previous=0;
+  clock.seek(Number(time),returnLeg);
+  launched=clock.time>0 || clock.playing;
+  message.hidden=true;
+  update(clock.frame());
+  if (!clock.playing) { cancelAnimationFrame(raf); raf = 0; }
+}
 
 $('play').addEventListener('click', play);
 $('hold').addEventListener('click', () => {
   if (clock.playing) pause();
   else play();
 });
+$('leg').addEventListener('click',()=>{
+  if(!unlocked)return;
+  pause();
+  seek(clock.returning?0:MOON_HOLD,!clock.returning);
+});
 const preview = $('preview-time');
 progress.addEventListener('pointermove', event => {
   if (!available) return;
-  const rect = progress.getBoundingClientRect();
-  const fraction = Math.min(1, Math.max(0,(event.clientX-rect.left)/rect.width));
-  const seconds = fraction * DURATION;
-  const phase = PHASES.findLast(item => item.start <= seconds);
+  const rect = localRect(progress);
+  const fraction = Math.min(1, Math.max(0,(localPoint(event).x-rect.left)/rect.width));
+  const seconds = Number(progress.min)+fraction*(progress.max-progress.min);
+  const phase = (clock.returning?RETURN_PHASES:PHASES).findLast(item => item.start <= seconds);
   preview.textContent = t('phase.' + phase.key) + ' · ' + seconds.toFixed(1) + 's';
   preview.hidden = false;
   const half = preview.offsetWidth/2;
@@ -274,25 +331,40 @@ progress.addEventListener('pointermove', event => {
 for (const type of ['pointerleave','pointercancel','pointerup']) {
   progress.addEventListener(type, () => { preview.hidden = true; });
 }
-progress.addEventListener('input', () => seek(progress.value));
-document.querySelectorAll('.phase-ticks button').forEach((button) => { button.disabled = true; button.addEventListener('click', () => { deck.direct(); seek(button.dataset.time); }); });
-function redrawCamera() { if (available) update(sampleFlight(clock.time)); }
+progress.addEventListener('input', () => seek(progress.value,clock.returning));
+document.querySelectorAll('.phase-ticks button').forEach((button) => { button.disabled = true; button.addEventListener('click', () => seek(button.dataset.time,clock.returning)); });
+function redrawCamera() { if (available) update(clock.frame()); }
 $('zoom').addEventListener('input',event=>{cameraControl.setZoom(Number(event.target.value));redrawCamera();});
-$('zoom-auto').addEventListener('click',()=>{cameraControl.useAuto();redrawCamera();});
+function resetView(){ cameraControl.useAuto();redrawCamera(); }
+$('zoom-auto').addEventListener('click',resetView);
+function takePadControl(){
+  if(stage.dataset.feed==='pad'&&cameraControl.current==='director') deck.select('pad');
+}
+stage.addEventListener('wheel',event=>{
+  if(!available||event.ctrlKey)return;
+  takePadControl();
+  if(!cameraControl.orbit)return;
+  event.preventDefault();
+  cameraControl.setZoom(cameraControl.pose.zoom*Math.exp(-event.deltaY*.002));
+  redrawCamera();
+},{passive:false});
 let drag;
 stage.addEventListener('pointerdown',event=>{
   if (!available || stage.dataset.canPan!=='true' || !event.isPrimary || event.button!==0 || drag) return;
   if (event.target.closest('button,input,a')) return;
   event.preventDefault();
-  drag={id:event.pointerId,x:event.clientX,y:event.clientY};
+  drag={id:event.pointerId,...localPoint(event)};
   stage.setPointerCapture(event.pointerId);
   stage.dataset.dragging='true';
 });
 stage.addEventListener('pointermove',event=>{
   if (!drag || drag.id!==event.pointerId) return;
-  const bounds=stage.getBoundingClientRect();
-  cameraControl.pan((event.clientX-drag.x)/bounds.width,(event.clientY-drag.y)/bounds.height);
-  drag.x=event.clientX;drag.y=event.clientY;
+  const {x,y}=localPoint(event);
+  if(x===drag.x&&y===drag.y) return;
+  takePadControl();
+  const bounds=localRect(stage);
+  cameraControl.pan((x-drag.x)/bounds.width,(y-drag.y)/bounds.height);
+  drag.x=x;drag.y=y;
   redrawCamera();
 });
 function finishDrag(event) {
@@ -303,59 +375,62 @@ function finishDrag(event) {
 for (const event of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(event,finishDrag);
 stage.addEventListener('dblclick',event=>{
   if (!available) return;
-  if (cameraControl.mode === 'manual') cameraControl.useAuto();
+  if(event.target.closest('button,input,a'))return;
+  if (cameraControl.orbit||cameraControl.mode === 'manual') cameraControl.useAuto();
   else {
-    const rect = stage.getBoundingClientRect();
-    cameraControl.zoomAt(2.4,(event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height);
+    const rect = localRect(stage);
+    cameraControl.zoomAt(2.4,(localPoint(event).x-rect.left)/rect.width,(localPoint(event).y-rect.top)/rect.height);
   }
   redrawCamera();
 });
 stage.addEventListener('keydown',event=>{
+  if(event.target!==stage)return;
   if (available && event.code==='Space') {
     event.preventDefault();
-    if (!event.repeat) clock.playing ? pause() : play();
+    if (!event.repeat && !clock.frame().moonHold) clock.playing ? pause() : play();
     return;
   }
   if (!available || stage.dataset.canPan!=='true') return;
   const delta={ArrowLeft:[.05,0],ArrowRight:[-.05,0],ArrowUp:[0,.05],ArrowDown:[0,-.05]}[event.key];
   if (!delta) return;
-  event.preventDefault();cameraControl.pan(...delta);redrawCamera();
+  event.preventDefault();takePadControl();cameraControl.pan(...delta);redrawCamera();
 });
-for(const channel of ['sound','music']) $(channel).addEventListener('click', async () => {
+$('music').addEventListener('click', async () => {
   try {
-    await audio.toggle(channel,clock.playing);
+    await audio.toggle(clock.playing);
     soundUnavailable = false;
     updateUtilityLabels();
-    audio.update(sampleFlight(clock.time), clock.playing);
+    audio.update(clock.frame(), clock.playing);
   } catch { soundUnavailable = true; updateUtilityLabels(); }
 });
 let photoTimer;
-$('photo').addEventListener('click',async()=>{
-  const name='PagodaX-'+stage.dataset.feed+'-'+clock.time.toFixed(2)+'s.png';
+function notify(message){
   const toast=$('photo-message');
+  toast.textContent=message;
+  toast.hidden=false;
+  clearTimeout(photoTimer);
+  photoTimer=setTimeout(()=>{toast.hidden=true;},1600);
+}
+for (const id of ['photo','postcard']) $(id).addEventListener('click',async()=>{
+  const feed=stage.dataset.feed;
+  const name='PagodaX-'+(id==='postcard'?'postcard-':'')+feed+'-'+clock.time.toFixed(2)+'s.png';
   try {
-    const url=URL.createObjectURL(await flight.photo());
+    const decorate=id==='postcard'?journal.postcard(clock.frame(),feed):null;
+    const url=URL.createObjectURL(await flight.photo(decorate));
     const link=document.createElement('a');
     link.download=name;
     link.href=url;
     link.click();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
-    toast.textContent=t('control.saved');
-  } catch { toast.textContent=t('control.photoFailed'); }
-  toast.hidden=false;
-  clearTimeout(photoTimer);
-  photoTimer=setTimeout(()=>{toast.hidden=true;},1600);
+    notify(t('control.saved'));
+  } catch { notify(t('control.photoFailed')); }
 });
 function updateUtilityLabels() {
-  const musicKey=audio.scoreUnavailable?'control.musicUnavailable':audio.music?'control.musicOff':'control.musicOn';
-  $('music').setAttribute('aria-pressed',String(audio.music&&!audio.scoreUnavailable));
-  $('music').setAttribute('aria-label',t(musicKey));
-  $('music').title=t(musicKey);
-  $('music').disabled=!available||audio.scoreUnavailable||soundUnavailable;
-  $('sound').setAttribute('aria-pressed', String(audio.enabled));
-  const soundKey = soundUnavailable ? 'control.soundUnavailable' : $('sound').getAttribute('aria-pressed') === 'true' ? 'control.soundOff' : 'control.soundOn';
-  $('sound').setAttribute('aria-label', t(soundKey));
-  $('sound').title = t(soundKey);
+  const soundKey=soundUnavailable?'control.soundUnavailable':audio.enabled?'control.soundOff':'control.soundOn';
+  $('music').setAttribute('aria-pressed',String(audio.enabled));
+  $('music').setAttribute('aria-label',t(soundKey));
+  $('music').title=t(soundKey);
+  $('music').disabled=!available||soundUnavailable;
   $('fullscreen').title = t(fullscreenUnavailable ? 'control.fullscreenUnavailable' : 'control.fullscreen');
 }
 updateUtilityLabels();
@@ -368,7 +443,7 @@ $('fullscreen').addEventListener('click', async () => {
 
 document.addEventListener('visibilitychange', () => {
   previous = 0;
-  if (document.hidden) { cancelAnimationFrame(raf); raf = 0; audio.update(sampleFlight(clock.time), false); }
+  if (document.hidden) { cancelAnimationFrame(raf); raf = 0; audio.update(clock.frame(), false); }
   else { updateTime(); wake(); }
 });
 reducedMotion.addEventListener('change', () => {
@@ -404,7 +479,7 @@ fitDesktop();
 function staticFallback(reason) {
   available = false;
   clock.pause(); cancelAnimationFrame(raf); raf = 0;
-  audio.update(sampleFlight(clock.time), false);
+  audio.update(clock.frame(), false);
   flight?.dispose(); flight = undefined;
   $('tracking-panel').dataset.visible = 'false';
   $('tracking-panel').setAttribute('aria-hidden', 'true');
@@ -413,12 +488,13 @@ function staticFallback(reason) {
   stage.dataset.ready = 'fallback'; stage.dataset.phase = 'STATIC';
   stage.dataset.feed = 'ground';
   deck.direct();
+  journal.update(null,null);
   $('end-card').style.opacity = 0;
   $('end-card').setAttribute('aria-hidden','true');
   $('target-marker').style.opacity = 0;
   fallbackReason = reason;
   renderFallbackMessage();
-  updateTransport(sampleFlight(clock.time));
+  updateTransport(clock.frame());
   updateTime();
 }
 
@@ -441,10 +517,10 @@ $('language').addEventListener('click', () => {
   applyTranslations();
   fitDesktop();
   updateUtilityLabels();
-  if (available) update(sampleFlight(clock.time));
+  if (available) update(clock.frame());
   else {
     if (fallbackReason) renderFallbackMessage();
-    updateTransport(sampleFlight(clock.time));
+    updateTransport(clock.frame());
     updateCameraControls(cameraControl.pose);
     updateTime();
   }
@@ -492,4 +568,4 @@ if (new URLSearchParams(location.search).has('inspect')) {
   };
 }
 window.addEventListener('pagehide', () => { pause(); });
-if (import.meta.hot) import.meta.hot.dispose(() => { clearInterval(wallClockTimer); cancelAnimationFrame(raf); window.removeEventListener('resize',fitDesktop); window.visualViewport?.removeEventListener('resize',fitDesktop); document.removeEventListener('fullscreenchange',fitDesktop); flight?.dispose(); audio.dispose(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { disposeLandscape(); clearInterval(wallClockTimer); cancelAnimationFrame(raf); window.removeEventListener('resize',fitDesktop); window.visualViewport?.removeEventListener('resize',fitDesktop); document.removeEventListener('fullscreenchange',fitDesktop); flight?.dispose(); audio.dispose(); });

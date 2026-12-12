@@ -11,7 +11,8 @@ async function recordLoading(page) {
       const timings = window.__loadingTransitions;
       if (document.body?.dataset.loading === 'false' && timings.fade === undefined) timings.fade = performance.now();
       if (document.querySelector('#preloader')?.hidden && timings.hidden === undefined) timings.hidden = performance.now();
-    }).observe(document, {subtree:true, attributes:true, attributeFilter:['data-loading','hidden']});
+      if (document.querySelector('#stage')?.dataset.ready === 'true' && timings.ready === undefined) timings.ready = performance.now();
+    }).observe(document, {subtree:true, attributes:true, attributeFilter:['data-loading','hidden','data-ready']});
   });
 }
 
@@ -20,7 +21,7 @@ test('缓存加载仍完整展示至少1.5秒，600毫秒淡出期间主画面�
   await page.goto('/');
   await expect(page.locator('#stage')).toHaveAttribute('data-ready','true');
   await page.reload({waitUntil:'commit'});
-  await expect(page.locator('#loading-progress')).toHaveAttribute('aria-valuenow','8');
+  await expect(page.locator('#loading-progress')).toHaveAttribute('aria-valuenow','9');
   await expect(page.locator('body')).toHaveAttribute('data-loading','true');
   await expect(page.locator('#preloader')).toHaveCSS('opacity','1');
   await expect(page.locator('#preloader')).toHaveAttribute('aria-hidden','true');
@@ -39,17 +40,19 @@ test('缓存加载仍完整展示至少1.5秒，600毫秒淡出期间主画面�
 });
 
 test('慢资源超过最短时间仍等待，完成后不重复等待最短时长', async ({page}) => {
+  await recordLoading(page);
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   await page.route('**/assets/paper.webp', async route => { await gate; await route.continue(); });
   await page.goto('/',{waitUntil:'commit'});
-  await expect(page.locator('#loading-progress')).toHaveAttribute('aria-valuenow','6');
+  await expect(page.locator('#loading-progress')).toHaveAttribute('aria-valuenow','7');
   await page.waitForTimeout(1700);
   await expect(page.locator('body')).toHaveAttribute('data-loading','true');
   const releasedAt = await page.evaluate(() => performance.now());
   release();
   await expect(page.locator('#stage')).toHaveAttribute('data-ready','true');
-  const enteredAt = await page.evaluate(() => performance.now());
+  // Measure the ready transition itself, independent of Playwright's retry interval.
+  const enteredAt = await page.evaluate(() => window.__loadingTransitions.ready);
   expect(enteredAt-releasedAt).toBeLessThan(1800);
 });
 
@@ -71,14 +74,14 @@ test('加载页跟随实际资源完成计数，慢资源完成前不开放发�
   page.on('request', request => { if (request.resourceType() === 'image') images.push(request.url()); });
   await page.goto('/?inspect=1', {waitUntil: 'commit'});
   await expect(page.locator('#preloader')).toBeVisible();
-  await expect(page.locator('#loading-progress')).toHaveAttribute('aria-valuenow', '6');
-  await expect(page.locator('#loading-count')).toHaveText('06 / 08');
+  await expect(page.locator('#loading-progress')).toHaveAttribute('aria-valuenow', '7');
+  await expect(page.locator('#loading-count')).toHaveText('07 / 09');
   await expect(page.locator('#play')).toBeDisabled();
   await page.screenshot({path: 'test-results/loading-screen.png', fullPage: true});
   release();
   await expect(page.locator('#stage')).toHaveAttribute('data-ready', 'true');
   await expect(page.locator('#preloader')).toBeHidden();
-  await expect(page.locator('#loading-progress')).toHaveAttribute('aria-valuenow', '8');
+  await expect(page.locator('#loading-progress')).toHaveAttribute('aria-valuenow', '9');
   await expect(page.locator('#play')).toBeEnabled();
   expect(images.filter(url => /\.(jpg|jpeg|png)(?:\?|$)/.test(url))).toEqual([]);
 });
@@ -91,8 +94,8 @@ test('资源失败时退出加载页，展示静态回退和重载按钮', async
   await expect(page.locator('#stage-message')).toContainText('Scene assets could not be loaded');
   await expect(page.getByRole('button', {name: 'Reload',exact:true})).toBeVisible();
   await expect(page.locator('#camera-bank button:disabled')).toHaveCount(5);
-  await expect(page.locator('#camera-bank button:visible span')).toHaveText(['Director','Site','Close-up']);
+  await expect(page.locator('#camera-bank button:visible span')).toHaveText(['Director','Pad 360°','Earth','Moon','Follow']);
   await page.locator('#language').click();
-  await expect(page.locator('#camera-bank button:visible span')).toHaveText(['导播','地面','近景']);
+  await expect(page.locator('#camera-bank button:visible span')).toHaveText(['导播','发射台360°','地球','月球','跟拍']);
   await expect(page.locator('#photo')).toBeDisabled();
 });

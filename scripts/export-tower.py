@@ -4,14 +4,15 @@ Use the web model itself so that tier, arch and roof profiles stay in sync.
 The standalone architectural study omits the fictional propulsion assembly.
 """
 import json
+import os
 import subprocess
 from pathlib import Path
 import bpy
 from mathutils import Vector
 
 root = Path(__file__).resolve().parents[1]
-out = root / 'artwork-source'
-out.mkdir(exist_ok=True)
+out = root / os.environ.get('PAGODAX_TOWER_DIR','artwork-source')
+out.mkdir(parents=True,exist_ok=True)
 source = """
 import {createTower} from './src/tower.js';
 const body=createTower({}).group.getObjectByName('seven-complete-storeys');

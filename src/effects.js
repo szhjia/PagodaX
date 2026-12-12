@@ -33,7 +33,7 @@ export function createEffects(scene, mobile) {
   geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4));
   geometry.instanceCount = count;
   const smokeMaterial = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 }, lift: { value: 0 }, density: { value: 1 } },
+    uniforms: { time: { value: 0 }, lift: { value: 0 }, density: { value: 1 }, spatial: {value:0} },
     vertexShader: smokeVertex, fragmentShader: smokeFragment,
     transparent: true, depthWrite: false, depthTest: false,
   });
@@ -54,30 +54,41 @@ export function createEffects(scene, mobile) {
 
   return {
     reduceQuality() { geometry.instanceCount = Math.min(geometry.instanceCount, 36); },
-    update(frame, cinematic=false) {
-      air.visible = frame.airPressure > 0;
+    orient(camera,cinematic){
+      // The exhaust sheets share the camera azimuth, retaining a vertical
+      // axis and individual nozzle depths even when viewed from behind.
+      const yaw=cinematic?Math.atan2(camera.matrixWorld.elements[8],camera.matrixWorld.elements[10]):0;
+      for (const plume of flames) plume.rotation.y=yaw;
+      glow.quaternion.copy(camera.quaternion);
+    },
+    update(frame, cinematic=false, atSite=false) {
+      air.visible = !cinematic && frame.airPressure > 0;
       airMaterial.uniforms.time.value = frame.time - IGNITION_TIME;
       airMaterial.uniforms.power.value = frame.airPressure;
       flames.forEach((flame, i) => {
         const baseHeight = i ? 120 : 520;
         const plume = baseHeight * (.5 + frame.flame * .5);
-        const height = frame.lunar ? Math.min(THREE.MathUtils.lerp(plume,baseHeight,frame.surfaceDetail), 37 + frame.lift) : plume;
+        const height = atSite ? Math.min(plume,37+frame.lift) : frame.lunar ? Math.min(THREE.MathUtils.lerp(plume,baseHeight,frame.surfaceDetail), 37 + frame.lift) : plume;
         flame.visible = frame.flame > 0;
         const angle = (i - 2) * Math.PI / 4;
         const offset = i > 1 ? Math.sin(angle) * 43 * Math.cos(TOWER.rotationY) + Math.cos(angle) * 43 * Math.sin(TOWER.rotationY) : 0;
-        const depth = i > 1 ? Math.cos(angle) * 43 : 0;
+        const depth = i > 1 ? Math.cos(angle+TOWER.rotationY)*43 : 0;
+        flame.material.depthTest=cinematic;
         flame.position.set(anchor.x + offset, anchor.y + frame.lift - 57 - depth * .1 - height / 2, cinematic ? 20+depth : 140);
         flame.scale.y = height / baseHeight;
         flame.material.uniforms.time.value = frame.time;
         flame.material.uniforms.power.value = frame.flame;
       });
+      glow.material.depthTest=cinematic;
       glow.position.set(anchor.x, anchor.y + frame.lift - 55, cinematic ? 55 : 145);
       glowMaterial.uniforms.power.value = frame.flame;
       glow.visible = frame.flame > 0;
-      smoke.visible = !cinematic && frame.time >= IGNITION_TIME && frame.time < IGNITION_TIME + 22;
-      smokeMaterial.uniforms.time.value = frame.time - IGNITION_TIME;
+      smoke.visible = (!cinematic||atSite) && (frame.returning?frame.time>=116:frame.time >= IGNITION_TIME && frame.time < IGNITION_TIME + 22);
+      smokeMaterial.depthTest=atSite;
+      smokeMaterial.uniforms.spatial.value=atSite?1:0;
+      smokeMaterial.uniforms.time.value = frame.time - (frame.returning?116:IGNITION_TIME);
       smokeMaterial.uniforms.lift.value = frame.lift;
-      smokeMaterial.uniforms.density.value = 1 - Math.max(0, (frame.time - IGNITION_TIME - 15) / 7);
+      smokeMaterial.uniforms.density.value = frame.returning ? Math.max(0,(124-frame.time)/8) : 1 - Math.max(0, (frame.time - IGNITION_TIME - 15) / 7);
     },
   };
 }

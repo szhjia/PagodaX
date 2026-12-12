@@ -6,6 +6,7 @@ test('奔月到下降连续运镜，塔身、地平线和手动取景在交接�
   await expect(page.locator('#stage')).toHaveAttribute('data-ready','true');
   for(const feed of ['director','satellite','chase']) {
     await page.evaluate(()=>window.__PAGODAX__.seek(59));
+    if(feed==='satellite')await page.locator('#cam-menu').click();
     await page.locator('button[data-feed='+feed+']').click();
     const result=await page.evaluate(()=>{
       const app=window.__PAGODAX__, canvas=document.querySelector('#flight-visuals canvas');
@@ -47,37 +48,25 @@ test('奔月到下降连续运镜，塔身、地平线和手动取景在交接�
   await expect(page.locator('#zoom-value')).toHaveText('2.40×');
 });
 
-test('机位仅展示塔所在位置的视角，切换不跳时，倒拖退出覆盖区后自动导播',async({page})=>{
+test('常驻机位切换不跳时，阶段切换和倒拖不抢走手动机位',async({page})=>{
   await page.goto('/?inspect');
   const stage=page.locator('#stage');
   await expect(stage).toHaveAttribute('data-ready','true');
   await page.locator('#language').click();
   const angles=page.locator('#camera-bank button:visible span');
-  const feed=id=>page.locator('button[data-feed='+id+']');
-  const seek=t=>page.evaluate(time=>window.__PAGODAX__.seek(time),t);
-  for(const [time,labels] of [[0,['导播','地面','近景']],[25,['导播','地面','跟拍']],
-    [50,['导播','跟拍','卫星']],[68,['导播','跟拍','卫星俯拍','月面']],[78,['导播','近景','卫星俯拍','月面']]]) {
-    await seek(time);
-    await expect(angles).toHaveText(labels);
-    for (const button of await page.locator('#camera-bank button:visible').all()) {
+  for(const time of [0,25,50,68,78,91,115,126]) {
+    await page.evaluate(t=>window.__PAGODAX__.seek(t),time);
+    await expect(angles).toHaveText(['导播','发射台360°','地球','月球','跟拍']);
+    for(const button of await page.locator('#camera-bank button:visible').all()){
       await button.click();
       await expect(stage).toHaveAttribute('data-time',time.toFixed(3));
       expect(await page.evaluate(()=>window.__PAGODAX__.state().playing)).toBe(false);
     }
   }
-  await seek(56);
-  await expect(feed('lunar')).toBeHidden();
-  await expect(feed('director')).toHaveAttribute('aria-pressed','true');
-  await expect(stage).toHaveAttribute('data-feed','satellite');
-  await feed('satellite').click();
-  await seek(18);
-  await expect(feed('satellite')).toBeHidden();
-  await expect(stage).toHaveAttribute('data-feed','ground');
-  await feed('ground').click();
-  await seek(50);
-  await expect(stage).toHaveAttribute('data-feed','satellite');
+  await page.evaluate(()=>window.__PAGODAX__.seek(50));
+  await expect(stage).toHaveAttribute('data-feed','chase');
   await page.locator('#hold').click();
-  await feed('chase').click();
+  await page.locator('button[data-feed=moon]').click();
   const state=await page.evaluate(()=>window.__PAGODAX__.state());
   expect(state.playing).toBe(true);
   expect(state.time).toBeGreaterThanOrEqual(50);
@@ -91,6 +80,7 @@ test('卫星拍摄可下载干净的 PNG，切换机位时保持暂停和当前�
   const feed=id=>page.locator('button[data-feed='+id+']');
   await expect(feed('satellite')).toBeHidden();
   await page.locator('#phase-ticks [data-time="48"]').click();
+  await page.locator('#cam-menu').click();
   await feed('satellite').click();
   await expect(stage).toHaveAttribute('data-time','48.000');
   await expect(stage).toHaveAttribute('data-feed','satellite');
@@ -118,13 +108,16 @@ test('卫星拍摄可下载干净的 PNG，切换机位时保持暂停和当前�
   expect(satellite.equals(await capture())).toBe(true);
   await expect(feed('lunar')).toBeHidden();
   await page.locator('#phase-ticks [data-time="62"]').click();
+  await page.locator('#cam-menu').click();
   await feed('lunar').click();
   await expect(stage).toHaveAttribute('data-time','62.000');
   await expect(page.locator('#altitude-label')).toHaveText('ABOVE MOON');
   const descent=await capture();
+  await page.locator('#cam-menu').click();
   await feed('satellite').click();
   expect((await capture()).equals(descent)).toBe(false);
   await expect(stage).toHaveAttribute('data-time','62.000');
+  await page.locator('#cam-menu').click();
   await feed('lunar').click();
   expect((await capture()).equals(descent)).toBe(true);
   await page.evaluate(()=>window.__PAGODAX__.seek(72));
@@ -138,6 +131,7 @@ test('卫星拍摄可下载干净的 PNG，切换机位时保持暂停和当前�
   await stage.screenshot({path:testInfo.outputPath('touchdown.png')});
   await expect(feed('ground')).toBeHidden();
   await page.locator('#phase-ticks [data-time="0"]').click();
+  await page.locator('#cam-menu').click();
   await feed('ground').click();
   await expect(stage).toHaveAttribute('data-phase','STANDBY');
 });
@@ -147,17 +141,17 @@ test('缩放、移动和切换机位可反复操作，手机和桌面地月航�
   await expect(page.locator('#stage')).toHaveAttribute('data-ready','true');
   for(const [width,height] of [[320,700],[390,844],[768,1024],[1280,720],[1440,1000]]) {
     await page.setViewportSize({width,height});
-    for(const t of [0,24,48,58.5,60.5,67,78]) {
+    for(const t of [0,24,48,58.5,60.5,67,78,90,96,102,110,114,126,78]) {
       await page.evaluate(time=>window.__PAGODAX__.seek(time),t);
       const clipped=await page.evaluate(()=>{
         const root=document.querySelector('.flight-window').getBoundingClientRect();
-        return [...document.querySelectorAll('.controls-row button:not([hidden]),.metric small,.phase-ticks button')].filter(el=>{
+        return [...document.querySelectorAll('.controls-row button:not([hidden]),.metric small,.phase-ticks button:not([hidden])')].filter(el=>{
           const r=el.getBoundingClientRect();
           return r.left<root.left || r.right>root.right || r.width<1 || r.height<1;
         }).map(el=>el.id||el.textContent);
       });
       expect(clipped,JSON.stringify({width,t})).toEqual([]);
-      if([48,60.5,78].includes(t)) await page.screenshot({path:testInfo.outputPath('shot-'+width+'-'+t+'.png'),fullPage:true});
+      if([48,60.5,78,110,126].includes(t)) await page.screenshot({path:testInfo.outputPath('shot-'+width+'-'+t+'.png'),fullPage:true});
     }
   }
   await page.locator('#stage').dblclick();

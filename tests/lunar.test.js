@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { sampleFlight, formatTelemetry, DURATION, DESCENT_TIME, TOUCHDOWN_TIME } from '../src/flight.js';
+import { sampleFlight, formatTelemetry, MOON_HOLD, DESCENT_TIME, TOUCHDOWN_TIME } from '../src/flight.js';
 import { FEEDS, directorFeed, cameraView } from '../src/camera-control.js';
 import { moonRoute, sampleForecast } from '../src/forecast.js';
 import { FOOT_HEIGHT, landingGear } from '../src/moonscape.js';
@@ -15,11 +15,7 @@ test('导播由地面到跟拍、卫星和月面，当前可用的机位不回�
     assert.ok(cameraView('chase',f));
   }
   const views=time=>FEEDS.map(id=>cameraView(id,sampleFlight(time))).filter(Boolean);
-  assert.deepEqual(views(0),['director','ground','closeup']);
-  assert.deepEqual(views(12),['director','ground','chase']);
-  assert.deepEqual(views(48),['director','chase','satellite']);
-  assert.deepEqual(views(67),['director','chase','overhead','lunar']);
-  assert.deepEqual(views(72),['director','closeup','overhead','lunar']);
+  for(const time of [0,12,48,67,72,78,90,120]) assert.deepEqual(views(time),['director','pad','earth','moon','chase']);
 });
 
 test('入轨熄火、奔月脉冲与反推着陆，地月航线可回拨，滑行阶段保持燃料',()=>{
@@ -53,13 +49,13 @@ test('最后110米减速下降，四个支脚同时接地，扬尘消散后留�
   assert.equal(soles.length,4);
   for (const foot of soles) assert.equal(foot.position.y-2.5,-FOOT_HEIGHT);
   assert.ok(sampleFlight(72).dust>.9);
-  for (let t=TOUCHDOWN_TIME; t<=DURATION; t++) {
+  for (let t=TOUCHDOWN_TIME; t<=MOON_HOLD; t++) {
     const f=sampleFlight(t);
     assert.equal(f.landed,true);
     assert.equal(f.lift+f.altitude+f.flame+f.speed,0);
     assert.ok(f.propellantRemaining>0);
   }
-  assert.equal(sampleFlight(DURATION).dust,0);
+  assert.equal(sampleFlight(MOON_HOLD).dust,0);
   gear.update(0);
   assert.equal(gear.group.visible,false);
   assert.ok(new THREE.Box3().setFromObject(gear.group).min.y>-FOOT_HEIGHT);

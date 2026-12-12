@@ -19,7 +19,7 @@ try {
   assert.equal(response.status(), 200);
   await page.locator('#stage[data-ready="true"]').waitFor({ timeout: 30000 });
   const cameraOptions = () => page.locator('#camera-bank button:visible span').allTextContents();
-  assert.deepEqual(await cameraOptions(), ['Director','Site','Close-up']);
+  assert.deepEqual(await cameraOptions(), ['Director','Pad 360°','Earth','Moon','Follow']);
   const geometry = await page.evaluate(() => {
     const stage = document.querySelector('#stage').getBoundingClientRect();
     const title = document.querySelector('.program-name').getBoundingClientRect();
@@ -40,17 +40,28 @@ try {
     await page.locator(`#phase-ticks [data-time="${time}"]`).click();
     assert.equal(await page.locator('#stage').getAttribute('data-feed'),feed);
     if (time===48) {
-      assert.deepEqual(await cameraOptions(), ['Director','Follow','Satellite']);
+      assert.deepEqual(await cameraOptions(), ['Director','Pad 360°','Earth','Moon','Follow']);
       await page.locator('#camera-bank [data-feed=chase]').click();
       assert.equal(await page.locator('#stage').getAttribute('data-time'),'48.000');
+      await page.locator('#camera-bank [data-feed=director]').click();
     }
   }
-  assert.deepEqual(await cameraOptions(), ['Director','Close-up','Overhead','Moon']);
+  assert.deepEqual(await cameraOptions(), ['Director','Pad 360°','Earth','Moon','Follow']);
   assert.equal(await page.locator('#stage').getAttribute('data-phase'),'LANDED');
   assert.equal(await page.locator('#altitude').textContent(),'000');
   assert.equal(await page.locator('#velocity').textContent(),'0.0');
   await page.locator('#progress').press('End');
   assert.equal(await page.locator('#end-card').evaluate(el => el.style.opacity), '1');
+  assert.equal(await page.locator('#play').textContent(),'RETURN');
+  await page.locator('#play').click();
+  await page.waitForFunction(()=>window.__PAGODAX__.state().time>78);
+  await page.evaluate(()=>{window.__PAGODAX__.pause();window.__PAGODAX__.seek(126);});
+  assert.equal(await page.locator('#play').textContent(),'REPLAY');
+  assert.equal(await page.locator('#stage').getAttribute('data-phase'),'HOME');
+  for(const feed of ['earth','moon','chase','pad']){
+    await page.locator(`#camera-bank [data-feed=${feed}]`).click();
+    assert.equal(await page.locator('#stage').getAttribute('data-feed'),feed);
+  }
   await page.getByRole('tab', { name: 'FORECAST', exact: true }).click();
   await page.waitForTimeout(320);
   await mkdir(dirname(screenshot), { recursive: true });

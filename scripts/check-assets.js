@@ -13,7 +13,12 @@ const assets = await readdir('dist/assets');
 const images = ['earth.webp', 'night.webp', 'moon.webp', 'changan.webp', 'courts.webp', 'river.webp', 'paper.webp', 'scroll.webp', 'pagoda-vehicle-mark.webp'];
 assert.deepEqual(assets.filter(file => /\.(webp|jpe?g|avif|png|gif)$/i.test(file)).sort(), images.sort(),
   '发布目录的图像应只包含水墨图层、地月贴图、静帧和飞行器图标');
-for (const file of assets) firstLoad += (await stat(`dist/assets/${file}`)).size;
+const set=await readFile('dist/assets/launchpad.glb');
+assert.equal(set.toString('ascii',0,4),'glTF');
+assert.ok(set.length < 3 * 1024 * 1024, '发射台 GLB 超过 3 MiB');
+const gltf=JSON.parse(set.toString('utf8',20,20+set.readUInt32LE(12)));
+assert.ok(gltf.buffers.every(b=>!b.uri) && !gltf.images?.length);
+for(const file of assets) firstLoad += (await stat(`dist/assets/${file}`)).size;
 firstLoad += (await stat('dist/index.html')).size;
 assert.ok(firstLoad < 8 * 1024 * 1024, `首屏资源 ${firstLoad} 超过8MiB`);
 const provenance = JSON.parse(await readFile('.agents/skills/provenance.json', 'utf8'));

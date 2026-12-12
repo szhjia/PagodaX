@@ -30,6 +30,13 @@ function landingShot(frame, feed, satellitePinned) {
 
 function flightShot(frame, feed) {
   const t = frame.time;
+  if(frame.returning) {
+    const depart=smooth(84,92,t), entry=smooth(99,110,t), bank=smooth(89,96,t);
+    const near=feed==='chase';
+    return {height:(near?806:1160)+132*depart-155*entry,
+      yaw:(near?-.61:-.2)+.79*depart-.68*entry,pitch:.19-.42*bank+.48*entry,
+      x:(near?-.08:.14)*(1-entry),y:.045,roll:1.13*bank*(1-smooth(99,110,t))};
+  }
   const orbit = smooth(ORBIT_TIME, TRANSFER_TIME, t);
   const coast = smooth(TRANSFER_TIME, DESCENT_TIME, t);
   const roll = -.34 * smooth(41, 51, t) - .78 * smooth(51, 56, t) + 1.12 * smooth(58.2, 62, t);

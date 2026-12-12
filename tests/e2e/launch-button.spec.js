@@ -7,7 +7,7 @@ async function ready(page) {
 
 test('实体发射键途中锁住下陷，完成后自动弹起并可再次发射', async ({ page }, testInfo) => {
   await ready(page);
-  const button=page.getByRole('button',{name:'Launch',exact:true});
+  const button=page.locator('#play');
   await button.scrollIntoViewIfNeeded();
   const face=button.locator('.launch-face');
   const restingColor=await face.evaluate(el=>getComputedStyle(el).color);
@@ -45,11 +45,15 @@ test('实体发射键途中锁住下陷，完成后自动弹起并可再次发�
   await expect.poll(offset).toBeGreaterThan(raised+3);
   await page.evaluate(()=>window.__PAGODAX__.seek(78));
   await expect(button).toBeEnabled();
-  await expect(button).toHaveText('LAUNCH');
+  await expect(button).toHaveText('RETURN');
   await expect(button).toHaveAttribute('aria-pressed','false');
   await expect(face).toHaveCSS('color',restingColor);
   await expect(page.locator('.elapsed')).toHaveText('01:18');
   await expect.poll(offset).toBeCloseTo(raised,1);
+  await button.click();
+  await expect.poll(async ()=>(await page.evaluate(()=>window.__PAGODAX__.state())).time).toBeGreaterThan(78);
+  await page.evaluate(()=>window.__PAGODAX__.seek(126));
+  await expect(button).toHaveText('REPLAY');
   // The completed mission releases the key; replay presses and latches it again.
   await button.click();
   await expect.poll(()=>page.evaluate(()=>window.__PAGODAX__.state().time)).toBeLessThan(1);
@@ -65,7 +69,7 @@ test('手机及减少动态效果下，键盘可触发固定英文发射键并�
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:'reduce'});
   await ready(page);
-  const button=page.getByRole('button',{name:'Launch',exact:true});
+  const button=page.locator('#play');
   await page.locator('#language').click();
   await expect(button).toHaveText('LAUNCH');
   const box=await button.boundingBox();

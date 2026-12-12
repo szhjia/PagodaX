@@ -42,13 +42,17 @@ await mkdir(output, {recursive:true});
 const browser = await chromium.launch({channel:'chrome'});
 try {
   const page = await browser.newPage({viewport:{width:1920,height:1190}, deviceScaleFactor:1.5});
+  page.setDefaultTimeout(30000);
   await page.goto('http://127.0.0.1:5173/?inspect');
-  await page.locator('#stage[data-ready=true]').waitFor();
-  for (const [time,name] of [[0,'changan'], [51,'satellite'], [59.8,'moonbound'], [78,'touchdown']]) {
+  await page.locator('#stage[data-ready=true], #stage[data-ready=fallback]').waitFor();
+  if (await page.locator('#stage').getAttribute('data-ready') !== 'true') {
+    throw new Error('The 3D scene is unavailable. Cannot export a flight from the static fallback.');
+  }
+  for (const [time,name] of [[0,'changan'], [51,'satellite'], [59.8,'moonbound'], [78,'touchdown'], [86,'departure'], [97,'earthbound'], [106,'reentry'], [126,'home']]) {
     await page.evaluate(t=>window.__PAGODAX__.seek(t),time);
-    const download = page.waitForEvent('download');
-    await page.locator('#photo').click();
-    await (await download).saveAs(join(output,name+'.png'));
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#photo').click()]);
+    await download.saveAs(join(output,name+'.png'));
+    console.log('Saved '+name+'.png');
   }
   const {rate,pcm} = await page.evaluate(async()=>{
     const {renderScore}=await import('/src/score.js');

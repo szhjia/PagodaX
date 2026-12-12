@@ -17,6 +17,7 @@ test('离地后每3个任务秒顺序推移，结束固定在预测，回拨和�
   await expect(tabs.nth(3)).toHaveAttribute('aria-selected','true');
   await expect.poll(()=>page.locator('#instrument-panel-forecast').evaluate(el=>Math.abs(el.getBoundingClientRect().left-el.closest('.instrument-window').getBoundingClientRect().left))).toBeLessThan(2);
   await page.screenshot({path:'test-results/instrument-autocycle-final.png',fullPage:true});
+  await page.evaluate(()=>window.__PAGODAX__.seek(126));
   await page.locator('#play').click();
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected','true');
   await page.evaluate(()=>{window.__PAGODAX__.pause();window.__PAGODAX__.seek(18);});

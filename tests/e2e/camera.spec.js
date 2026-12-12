@@ -84,7 +84,7 @@ test('场景资源失败时禁用变焦', async ({page})=>{
 
 test.describe('触摸摄像头',()=>{
   test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
-  test('手机放大后单指平移，原倍率可正常滚动，中英文控制区不溢出',async ({page},testInfo)=>{
+  test('手机横屏放大后单指平移，原倍率手势复原，中英文控制区不溢出',async ({page},testInfo)=>{
     await ready(page);
     await expect(page.locator('#stage')).toHaveCSS('touch-action','pan-y');
     await zoom(page,3);
@@ -99,8 +99,9 @@ test.describe('触摸摄像头',()=>{
     await expect(page.locator('#stage')).toHaveAttribute('data-dragging','false');
     for(const locale of ['en','zh-CN']) {
       if(await page.locator('html').getAttribute('lang')!==locale) await page.locator('#language').click();
-      const control=await page.locator('.zoom-control').boundingBox(), sound=await page.locator('#sound').boundingBox();
-      expect(control.x+control.width).toBeLessThan(sound.x);
+      const control=await page.locator('.zoom-control').boundingBox(), sound=await page.locator('#music').boundingBox();
+      // The zoom strip sits above audio in landscape, rotated clockwise on a locked phone.
+      expect(sound.x+sound.width).toBeLessThan(control.x);
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       await page.screenshot({path:testInfo.outputPath('camera-mobile-'+locale+'.png'),fullPage:true});
     }

@@ -1,4 +1,4 @@
-import { DURATION } from './flight.js';
+import { DURATION, MOON_HOLD } from './flight.js';
 
 // “月下长安” — 80 bpm, 4/4, a D pentatonic theme. Each row spans two bars.
 // MIDI pitches. The theme opens out an octave above Earth, resolves at contact.
@@ -16,6 +16,15 @@ const phrases = [
   [31, [81, 78, 76, 74, 71]],
   [33, [69, 71, 66, 64]],
   [38, [62, 69, 74]],
+  // Homeward. Eight more two-bar phrases, with the opening motif at rest.
+  [31, [74, 71, 69, 66]],
+  [33, [69, 71, 74, 76, 78]],
+  [35, [81, 76, 74, 71, 69]],
+  [38, [74, 76, 78, 81, 83, 81]],
+  [31, [83, 81, 78, 76, 74]],
+  [33, [71, 69, 66, 64, 62]],
+  [35, [62, 69, 71, 69, 66]],
+  [38, [62, 69, 74]],
 ];
 
 export async function renderScore() {
@@ -23,6 +32,9 @@ export async function renderScore() {
   const ctx = new OfflineAudioContext(2, DURATION * sampleRate, sampleRate);
   const master = ctx.createGain();
   master.gain.setValueAtTime(.8, 0);
+  master.gain.setValueAtTime(.8, MOON_HOLD-3);
+  master.gain.linearRampToValueAtTime(0, MOON_HOLD-.08);
+  master.gain.linearRampToValueAtTime(.8, MOON_HOLD+.6);
   master.gain.setValueAtTime(.8, DURATION-3);
   master.gain.linearRampToValueAtTime(0, DURATION-.08);
   master.connect(ctx.destination);
@@ -73,7 +85,7 @@ export async function renderScore() {
       tone(at+.012, note+12, 2.2, .024, .016, i%2*2, undefined, 5);
       if (index >= 7) tone(at, note-12, 3.7, .038, .46, 0, strings);
     });
-    if (running || index===9) {
+    if (running || index===9 || (index>=14 && index<=17)) {
       for(let i=0; i<16; i++) {
         const note = chord[[0,2,1,3,2,1,3,2][i%8]];
         tone(bar+i*.375, note+12, 1.5, i%4 ? .029 : .047, .022, i%2*2, silk);

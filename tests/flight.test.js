@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DURATION, IGNITION_TIME, LIFTOFF_TIME, TRACKING_DURATION, TRACKING_END, ORBIT_TIME, TOUCHDOWN_TIME, sampleFlight, MissionClock, formatMissionTime } from '../src/flight.js';
 
 test('直接从6秒倒计时进入点火、离地与结尾', () => {
-  assert.equal(DURATION, 78);
+  assert.equal(DURATION, 126);
   assert.equal(sampleFlight(0).phase, 'COUNTDOWN');
   assert.equal(sampleFlight(5).phase, 'COUNTDOWN');
   assert.equal(sampleFlight(6).phase, 'IGNITION');
@@ -14,7 +14,7 @@ test('直接从6秒倒计时进入点火、离地与结尾', () => {
   assert.equal(sampleFlight(62).phase, 'DESCENT');
   assert.equal(sampleFlight(72).phase, 'LANDED');
   assert.equal(sampleFlight(72).complete, false);
-  assert.equal(sampleFlight(78).complete, true);
+  assert.equal(sampleFlight(78).moonHold, true);
 });
 
 test('点火后的局部气流吹散云雾，结尾水墨画面保持清晰', () => {
@@ -68,7 +68,7 @@ test('跳转为纯采样，越界钳制且异常输入回到起点', () => {
   sampleFlight(60);
   assert.deepEqual(sampleFlight(30), frame);
   assert.deepEqual(sampleFlight(-2), sampleFlight(0));
-  assert.deepEqual(sampleFlight(99), sampleFlight(DURATION));
+  assert.deepEqual(sampleFlight(199), sampleFlight(DURATION));
   assert.deepEqual(sampleFlight(NaN), sampleFlight(0));
 });
 
@@ -139,7 +139,7 @@ test('品牌结尾在播放结束后保留，回拨时间轴才收起', () => {
   assert.equal(sampleFlight(76.5).ending, .5);
   assert.ok(sampleFlight(77.99).ending < 1);
   assert.equal(sampleFlight(78).ending, 1);
-  assert.equal(sampleFlight(100).ending, 1);
+  assert.equal(sampleFlight(100).ending, 0);
   assert.equal(sampleFlight(0).ending, 0);
 });
 
@@ -155,8 +155,8 @@ test('推进剂包含点火等待消耗，余量与累计消耗守恒且回拨�
     assert.equal(frame.propellantRemaining+frame.propellantUsed,1);
     previous=frame.propellantRemaining;
   }
-  assert.ok(Math.abs(sampleFlight(12).propellantRemaining-(1-.036/.3108))<1e-10);
-  assert.ok(Math.abs(sampleFlight(48).propellantRemaining-(1-.252/.3108))<1e-10);
-  assert.equal(sampleFlight(100).propellantUsed,sampleFlight(TOUCHDOWN_TIME).propellantUsed);
+  assert.ok(Math.abs(sampleFlight(12).propellantRemaining-(1-.68*.036/(.252+.155*.3108)))<1e-10);
+  assert.ok(Math.abs(sampleFlight(48).propellantRemaining-(1-.68*.252/(.252+.155*.3108)))<1e-10);
+  assert.equal(sampleFlight(78).propellantUsed,sampleFlight(TOUCHDOWN_TIME).propellantUsed);
   assert.equal(sampleFlight(0).propellantRemaining,1);
 });

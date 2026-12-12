@@ -16,7 +16,7 @@ void main() {
 
 export const scrollFragment = /* glsl */`
 uniform sampler2D reliefMap, courtMap, riverMap, paperMap;
-uniform float hazeAmount, time, flame, lift, airPressure, ignitionAge, foreground, clearance, viewMode, engineBase;
+uniform float dusk, hazeAmount, time, flame, lift, airPressure, ignitionAge, foreground, clearance, viewMode, engineBase;
 varying vec2 vScroll;
 ${noise}
 void main() {
@@ -65,6 +65,7 @@ void main() {
     color=mix(color,paper,.10*wash);
   }
   color*=1.+grain*.23;
+  color=mix(color,color*vec3(.72,.44,.45)+vec3(.12,.042,.025),dusk);
   color+=vec3(.29,.093,.012)*scattered;
   gl_FragColor=vec4(color,alpha);
   #include <colorspace_fragment>
@@ -96,11 +97,22 @@ void main(){
   float key=dot(n,normalize(vec3(-.68,.65,.88)));
   float value=vTone*mix(.38,1.,smoothstep(-.15,.85,key));
   vec2 brick=p/vec2(6.,1.85);
+  // Measure the pixel footprint before staggering rows. A quarter-pixel
+  // camera movement must not switch a whole pixel between stone and mortar.
+  vec2 footprint=max(fwidth(brick),vec2(.0001));
   brick.x+=.5*mod(floor(brick.y),2.);
-  vec2 seam=abs(fract(brick)-.5);
-  float mortar=smoothstep(.405,.50,max(seam.x,seam.y));
-  float detail=1.-smoothstep(.48,1.1,fwidth(brick.y));
-  value*=.79+.38*wash+grain*.26-.18*detail*mortar;
+  vec2 distanceToJoint=abs(fract(brick+.5)-.5);
+  vec2 halfPixel=footprint*.5;
+  vec2 coverage=clamp(.05-distanceToJoint+halfPixel,vec2(0.),footprint)
+               -clamp(-.05-distanceToJoint+halfPixel,vec2(0.),footprint);
+  coverage/=footprint;
+  float mortar=1.-(1.-coverage.x)*(1.-coverage.y);
+  // Resolve to the average pigment well before a course reaches two pixels.
+  float detail=1.-smoothstep(.15,.40,max(footprint.x,footprint.y));
+  float wear=noise2(floor(brick)+vec2(47.,19.));
+  float brickTone=mix(-.0437,.14*(wear-.5)-.23*mortar,detail);
+  value*=.78+.38*wash+grain*.23+brickTone;
+  value*=1.-.08*exp(-vLocal.y/33.)*noise2(p*.18);
   vec3 ink=vec3(.005,.014,.017);
   vec3 pigment=mix(vec3(.17,.21,.19),vec3(.78,.592,.36),smoothstep(.18,.72,value));
   vec3 color=mix(ink,pigment,clamp(value,0.,1.));
@@ -108,7 +120,7 @@ void main(){
   float side=max(0.,dot(n,normalize(vec3(.9,.4,-.3))));
   color=mix(color,color*vec3(1.45,1.18,.92)+side*vec3(.07,.12,.19)*vTone,night);
   float lit=smoothstep(0.,.16,lanterns-vLocal.y/465.);
-  color+=vec3(1.1,.44,.085)*lit*(1.-smoothstep(.02,.10,vTone));
+  color+=vec3(1.38,.53,.085)*lit*(1.-smoothstep(.02,.10,vTone));
   color+=vec3(.16,.045,.006)*heat*exp(-max(0.,vLocal.y)/36.);
   gl_FragColor=vec4(mix(color,vec3(.78,.72,.6),haze),1.);
   #include <colorspace_fragment>
@@ -172,7 +184,7 @@ void main(){
 }`;
 export const smokeVertex = /* glsl */`
 attribute vec4 seed;
-uniform float time, lift, density;
+uniform float time, lift, density, spatial;
 varying vec2 vUv;
 varying float vAge, vHot, vOpacity;
 void main(){
@@ -190,7 +202,13 @@ void main(){
   p.y+=36.+age*(9.+seed.w*12.)+sin(seed.x*30.+age)*9.;
   p.z=100.+seed.z*20.;
   vAge=age;vHot=exp(-age*1.5);vOpacity=alive*sin(age/7.5*3.14159)*density;
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  if(spatial>.5){
+    float angle=seed.y*6.2831853;
+    vec3 center=vec3(34.,-98.+age*14.,20.)+vec3(cos(angle),0.,sin(angle))*(59.+age*48.);
+    vec4 eye=modelViewMatrix*vec4(center,1.);
+    eye.xy+=position.xy*radius;
+    gl_Position=projectionMatrix*eye;
+  }else gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }`;
 export const smokeFragment = /* glsl */`
 uniform float time;

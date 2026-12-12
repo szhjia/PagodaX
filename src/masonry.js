@@ -76,6 +76,20 @@ function facade(builder,half,h,bays,radius) {
   builder.block(0,spring-.65,half-5,radius*1.96,.8,1,.44);
   builder.block(0,spring*.72,half-3,radius*2,.9,1,.49);
   for(let j=-3;j<=3;j++) builder.block(j*radius/3.55,.7,half-3,.58,spring*.72,1,.38);
+  // Stone voussoirs, a recessed wooden lattice and layered sill. Even the
+  // rear arch has a finished interior when looking obliquely under an eave.
+  for(let j=-2;j<=2;j++){
+    const x=j*radius*.325;
+    const height=Math.sqrt(radius**2-x*x)-.8;
+    builder.block(x,spring,half-4,.43,height,.7,.32);
+  }
+  builder.block(0,1,half-.7,radius*2.5,1.1,2,.67);
+  builder.block(0,spring+radius+1,wall(spring+radius),2.1,1.9,1.4,.79);
+  for(let j=0;j<10;j++){
+    const u=Math.PI*j/10+.012, v=u+Math.PI/10-.024;
+    const stone=(r,a)=>[r*Math.cos(a),spring+r*Math.sin(a),wall(spring+r*Math.sin(a))+.56];
+    builder.patch([stone(radius,u),stone(radius+1.39,u),stone(radius+1.39,v),stone(radius,v)],.55+.13*(j%3));
+  }
   const span=(half-2)*2/bays;
   for(let j=0;j<=bays;j++) {
     const x=(j-bays/2)*span;
@@ -119,6 +133,11 @@ export function crownGeometry() {
     for(let i=1;i<profile.length;i++) {
       const [y0,r0]=profile[i-1],[y1,r1]=profile[i];
       builder.course(y0,r0,y1,r1,.49);
+      for(let k=-8;k<=8;k++){
+        const x=k/8;
+        builder.patch([[x*r0-.34,y0,r0+.35],[x*r0+.34,y0,r0+.35],
+          [x*r1+.22,y1,r1+.35],[x*r1-.22,y1,r1+.35]],k%8===0?.78:.36);
+      }
     }
   }
   return builder.geometry();

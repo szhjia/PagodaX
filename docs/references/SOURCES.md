@@ -8,6 +8,8 @@
 - [paint-scroll.js](../../scripts/paint-scroll.js) draws the courts, riverbank, trees, boat and paper texture from seeded brush strokes. The files are `courts.webp`, `river.webp` and `paper.webp`.
 - `scroll.webp` captures the opening WebGL frame for the static fallback. The transparent `pagoda-vehicle-mark.webp` is the original generated project emblem.
 
+- [launchpad.py](../../scripts/launchpad.py) constructs the original Tang-inspired court, linked halls, covered walks, lanterns, bridges, terrain, pines and maples in Blender. The local GLB contains geometry and vertex pigments. This is a fictional launch site. Landmark pins are illustrative.
+
 ## Earth and Moon
 
 - `earth.webp` and `night.webp` are WebP encodings of the [daytime mosaic](https://assets.science.nasa.gov/content/dam/science/esd/eo/content-feature/bluemarble/images/land_ocean_ice_cloud_2048.jpg) and [night lights](https://assets.science.nasa.gov/content/dam/science/esd/eo/content-feature/bluemarble/images/land_ocean_ice_lights_2048.jpg) from NASA Earth Observatory’s [Blue Marble (2002)](https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/). Credit NASA Goddard Space Flight Center, Reto Stöckli, Robert Simmon, the MODIS teams, USGS and the Defense Meteorological Satellite Program. The shader adds rotation, illumination and atmospheric scattering.
@@ -17,7 +19,7 @@ The three maps retain their 2048 × 1024 dimensions. To reproduce the encodings,
 
 ## Music
 
-[Moon over Chang’an](../../src/score.js) is an original 78-second score synthesized locally with Web Audio. It uses no recorded samples.
+[Moon over Chang’an](../../src/score.js) is an original 126-second score (78 seconds outbound and 48 seconds home) synthesized locally with Web Audio. It uses no recorded samples.
 
 ## Architectural references
 

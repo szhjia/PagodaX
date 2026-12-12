@@ -22,7 +22,7 @@ test('直接倒计时点火，完整78秒发射包含离地后30秒跟踪且无�
   for (const phase of ['ORBIT','TRANSFER','DESCENT','LANDED']) {
     await expect(page.locator('#stage')).toHaveAttribute('data-phase',phase,{timeout:14500});
   }
-  await expect(page.getByRole('button', { name: 'Launch', exact: true })).toBeEnabled({ timeout: 15000 });
+  await expect(page.getByRole('button', { name: 'Return', exact: true })).toBeEnabled({ timeout: 15000 });
   expect((await state(page)).time).toBe(78);
   expect((await state(page)).playing).toBe(false);
   await expect(page.locator('#play')).toHaveAttribute('aria-pressed','false');
@@ -44,11 +44,11 @@ test('等待发射、阶段跳转、键盘进度、3次重新发射资源稳定'
   await page.keyboard.press('End');
   expect((await state(page)).time).toBe(78);
   // 先暖机所有可见材质，再比较重复播放的GPU资源数量。
-  await page.evaluate(() => { for (const time of [0, 8, 14, 20, 27, 37, 42, 48, 55, 62, 70, 78]) window.__PAGODAX__.seek(time); });
+  await page.evaluate(() => { for (const time of [0, 8, 14, 20, 27, 37, 42, 48, 55, 62, 70, 78, 90, 106, 118, 126]) window.__PAGODAX__.seek(time); });
   const before = await state(page);
   for (let i = 0; i < 3; i++) {
-    await page.evaluate(() => window.__PAGODAX__.seek(78));
-    await page.getByRole('button', { name: 'Launch', exact: true }).click();
+    await page.evaluate(() => window.__PAGODAX__.seek(126));
+    await page.getByRole('button', { name: 'Replay', exact: true }).click();
     await expect.poll(async () => (await state(page)).time).toBeLessThan(1);
     await page.evaluate(() => { window.__PAGODAX__.pause(); window.__PAGODAX__.seek(28); });
   }
@@ -122,6 +122,7 @@ test('广场机位保持固定，塔完全离场后才交接右侧跟踪镜头',
   page.on('pageerror',error=>errors.push(error.message));
   page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
   await ready(page);
+  await page.locator('#cam-menu').click();
   await page.locator('button[data-feed=ground]').click();
   const main=await page.locator('#stage').boundingBox();
   for(const time of [0,3,12,16]) {
@@ -152,33 +153,35 @@ test('广场机位保持固定，塔完全离场后才交接右侧跟踪镜头',
   expect(errors).toEqual([]);
 });
 
-test('移除天气入口，声音只有静音与声波两态图标', async ({ page }) => {
+test('移除天气入口，单个音符控制全部声音', async ({ page }) => {
   await ready(page);
   await expect(page.locator('#open-comparison')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Weather archive' })).toHaveCount(0);
   await expect(page.locator('#mission-title')).toHaveText('PagodaX launch mission');
   await expect(page.locator('body')).not.toContainText('冲破霾层');
-  const sound = page.locator('#sound');
+  await expect(page.locator('#sound')).toHaveCount(0);
+  const sound = page.locator('#music');
   await expect(sound).toHaveText('');
   await expect(sound).toHaveAttribute('aria-pressed', 'true');
-  await expect(sound.locator('.sound-muted')).toBeHidden();
-  await expect(sound.locator('.sound-waves')).toBeVisible();
+  await expect(sound.locator('.music-off')).toBeHidden();
+  await expect(sound.locator('ellipse:first-of-type')).toBeVisible();
   await sound.click();
   await expect(sound).toHaveAttribute('aria-pressed', 'false');
   await expect(sound).toHaveAttribute('aria-label', 'Enable sound');
   await expect(sound).toHaveAttribute('title', 'Enable sound');
-  await expect(sound.locator('.sound-muted')).toBeVisible();
-  await expect(sound.locator('.sound-waves')).toBeHidden();
+  await expect(sound.locator('.music-off')).toBeVisible();
+  await expect(sound.locator('ellipse:first-of-type')).toBeVisible();
   await sound.click();
   await expect(sound).toHaveAttribute('aria-pressed', 'true');
   await expect(sound).toHaveAttribute('aria-label', 'Mute sound');
-  await expect(sound.locator('.sound-muted')).toBeHidden();
-  await expect(sound.locator('.sound-waves')).toBeVisible();
+  await expect(sound.locator('.music-off')).toBeHidden();
+  await expect(sound.locator('ellipse:first-of-type')).toBeVisible();
 });
 
 test('手机副镜头接力时广场尺寸不变，回到发射前恢复单画面', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await ready(page);
+  await page.locator('#cam-menu').click();
   await page.locator('button[data-feed=ground]').click();
   const main=await page.locator('#stage').boundingBox();
   await page.evaluate(()=>window.__PAGODAX__.seek(28));
@@ -233,6 +236,7 @@ test('待发射时北京时间每秒更新，点击后切换为任务倒计时',
 
 test('开场云雾保持到离地再逐渐散去', async ({ page }) => {
   await ready(page);
+  await page.locator('#cam-menu').click();
   await page.locator('button[data-feed=ground]').click();
   const pixels=[];
   for(const time of [0,3,6,18,24,30,36,47.99]) {
@@ -270,6 +274,7 @@ test('点火起点没有硬切，卫星接力前副屏逐渐收回，地面机�
     }
     return result;
   },time);
+  await page.locator('#cam-menu').click();
   await page.locator('button[data-feed=ground]').click();
   const inkOpening=await pixelsAt(0);
   expect(await pixelsAt(6)).toEqual(inkOpening);
@@ -292,8 +297,9 @@ test('点火起点没有硬切，卫星接力前副屏逐渐收回，地面机�
   expect(await pixelsAt(78)).toEqual(completed);
   await expect(page.locator('#visibility-label')).toHaveText('LANDED');
   await expect(page.locator('#tracking-panel')).toBeHidden();
-  await expect(page.locator('#end-card')).toHaveCSS('opacity','1');
-  await expect(page.getByRole('button',{name:'Launch',exact:true})).toBeEnabled();
+  await expect(page.locator('#stage')).toHaveAttribute('data-feed','ground');
+  await expect(page.locator('#end-card')).toHaveCSS('opacity','0');
+  await expect(page.getByRole('button',{name:'Return',exact:true})).toBeEnabled();
 });
 
 test('点火变焦拉近，离地时平滑回到广场视野，页面尺寸不跳变', async ({ page }) => {
